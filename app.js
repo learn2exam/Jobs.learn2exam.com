@@ -148,21 +148,75 @@ window.addEventListener("DOMContentLoaded", () => {
 
 
 // ======================================
-// Fetch Job Data
+// FIX-01 — INITIALIZATION / FETCH SAFETY
 // ======================================
-fetch('assets/data/jobs.json')
-    .then(response => {
+
+fetch("assets/data/jobs.json")
+    
+.then(response => {
+
         if (!response.ok) {
-            throw new Error(`HTTP error! Status: ${response.status}`);
+            throw new Error(
+                `HTTP error! Status: ${response.status}`
+            );
         }
+
         return response.json();
     })
     .then(data => {
-        allJobs = data;
-        initializeApp();
-    })
+
+    // ----------------------------------
+    // FIX-02 — Root Data Shape Validation
+    // ----------------------------------
+    if (!Array.isArray(data)) {
+        throw new Error("Invalid jobs data format");
+    }
+
+    allJobs = data;
+    initializeApp();
+})
     .catch(error => {
-        console.error("Error loading JSON:", error);
+
+        console.error(
+            "Failed to initialize application:",
+            error
+        );
+
+        if (jobList) {
+            jobList.innerHTML = "";
+        }
+
+        if (emptyState) {
+            emptyState.classList.remove("hidden");
+
+            emptyState.innerHTML = `
+                <div class="text-center py-10">
+                    <i class="fa-solid fa-triangle-exclamation text-4xl text-red-500 mb-4"></i>
+
+                    <h2 class="text-xl font-bold text-slate-800 dark:text-white">
+                        Unable to Load Jobs
+                    </h2>
+
+                    <p class="mt-2 text-slate-500 dark:text-slate-400">
+                        We couldn't load the latest job data.
+                        Please refresh the page and try again.
+                    </p>
+
+                    <button
+                        type="button"
+                        onclick="window.location.reload()"
+                        class="mt-5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition"
+                    >
+                        Retry
+                    </button>
+                </div>
+            `;
+        }
+
+        if (paginationContainer) {
+            paginationContainer.classList.add("hidden");
+        }
+
     });
 
 
@@ -283,10 +337,19 @@ function saveAppState() {
 
         try {
 
-            const isSaved = StorageManager.save(
-                "learn2exam_app_state",
-                AppState
-            );
+            const stateToSave = {
+    currentPage: AppState.currentPage,
+    searchKeyword: AppState.searchKeyword,
+    sortBy: AppState.sortBy,
+    filters: {
+        ...AppState.filters
+    }
+};
+
+const isSaved = StorageManager.save(
+    "learn2exam_app_state",
+    stateToSave
+);
 
             // Clear pending flag ONLY if save explicitly succeeded
             if (isSaved === true) {
@@ -326,10 +389,19 @@ function flushAppState() {
 
     try {
 
-        const isSaved = StorageManager.save(
-            "learn2exam_app_state",
-            AppState
-        );
+        const stateToSave = {
+    currentPage: AppState.currentPage,
+    searchKeyword: AppState.searchKeyword,
+    sortBy: AppState.sortBy,
+    filters: {
+        ...AppState.filters
+    }
+};
+
+const isSaved = StorageManager.save(
+    "learn2exam_app_state",
+    stateToSave
+);
 
         if (isSaved === true) {
             appStatePersistencePending = false;
@@ -411,12 +483,20 @@ function restoreAppState() {
     }
 
 
-    if (
-        typeof savedState.sortBy === "string"
-    ) {
-        AppState.sortBy =
-            savedState.sortBy;
-    }
+    const allowedSortValues = [
+    "latest",
+    "oldest",
+    "salary",
+    "salaryLow",
+    "posts",
+    "az",
+    "za",
+    "lastdate"
+];
+
+if (allowedSortValues.includes(savedState.sortBy)) {
+    AppState.sortBy = savedState.sortBy;
+}
 
 
     // ----------------------------------
@@ -615,16 +695,7 @@ function hideFilterDrawer() {
 }
 
 
- 
-function buildSearchData() {
-    allJobs = JOB_DATA.map(job => ({
-        ...job
-    }));
 
-    console.log("Search Data Ready", allJobs);
-}
- 
-  
   
   // ======================================
 // E2-2D — JOB CARD RENDERER
@@ -877,26 +948,8 @@ function clearSearch() {
   
   
   
-    
-function syncFilterInputs(source) {
-    if (source === 'desktop') {
-        if(mobileFilterCategory && filterCategory) mobileFilterCategory.value = filterCategory.value;
-        if(mobileFilterDepartment && filterDepartment) mobileFilterDepartment.value = filterDepartment.value;
-        if(mobileFilterQualification && filterQualification) mobileFilterQualification.value = filterQualification.value;
-        if(mobileFilterState && filterState) mobileFilterState.value = filterState.value;
-        if(mobileFilterJobType && filterJobType) mobileFilterJobType.value = filterJobType.value;
-        if(mobileFilterSalary && filterSalary) mobileFilterSalary.value = filterSalary.value;
-        if(mobileFilterLastDate && filterLastDate) mobileFilterLastDate.value = filterLastDate.value;
-    } else if (source === 'mobile') {
-        if(filterCategory && mobileFilterCategory) filterCategory.value = mobileFilterCategory.value;
-        if(filterDepartment && mobileFilterDepartment) filterDepartment.value = mobileFilterDepartment.value;
-        if(filterQualification && mobileFilterQualification) filterQualification.value = mobileFilterQualification.value;
-        if(filterState && mobileFilterState) filterState.value = mobileFilterState.value;
-        if(filterJobType && mobileFilterJobType) filterJobType.value = mobileFilterJobType.value;
-        if(filterSalary && mobileFilterSalary) filterSalary.value = mobileFilterSalary.value;
-        if(filterLastDate && mobileFilterLastDate) filterLastDate.value = mobileFilterLastDate.value;
-    }
-} 
+
+
     // ======================================
 // E2-2A-5B — STATE → DOM SYNCHRONIZATION
 // Production-Level Input Sync
@@ -1032,13 +1085,23 @@ function syncStateToInputs() {
     updateFilterCount();
 
 
-    // ==================================
-    // 7. DEBUG
-    // ==================================
+console.log("E2-2A-5B CONTROL:", {
+    stateSearch: AppState.searchKeyword,
+    domJobSearch: jobSearch?.value,
+    domHeaderSearch: headerSearch?.value,
 
-    console.log(
-        "E2-2A-5B — AppState → DOM synchronized"
-    );
+    stateCategory: AppState.filters.category,
+    domCategory: filterCategory?.value,
+    domMobileCategory: mobileFilterCategory?.value,
+
+    stateState: AppState.filters.state,
+    domState: filterState?.value,
+    domMobileState: mobileFilterState?.value,
+
+    stateSort: AppState.sortBy,
+    domSort: sortJobs?.value
+});
+
 } 
   
   
@@ -1052,6 +1115,12 @@ function syncStateToInputs() {
 // Immediate Raw Sync + Debounced Processing
 // ======================================
 
+// ======================================
+// E4-1 — SEARCH PERFORMANCE HARDENING
+// Immediate State Sync + Debounced Processing
+// ======================================
+
+
 function handleSearchInput(source) {
 
     const input =
@@ -1061,61 +1130,65 @@ function handleSearchInput(source) {
 
     if (!input) return;
 
-
     // ----------------------------------
-    // 1. RAW DOM VALUE
-    //    User की typing को exactly preserve करें
+    // 1. DOM → AppState
     // ----------------------------------
 
     const rawValue = input.value;
-
-
-    // ----------------------------------
-    // 2. IMMEDIATE DOM → DOM SYNC
-    //    Header ↔ Hero
-    // ----------------------------------
-
-    if (jobSearch && jobSearch !== input) {
-        jobSearch.value = rawValue;
-    }
-
-    if (headerSearch && headerSearch !== input) {
-        headerSearch.value = rawValue;
-    }
-
-
-    // ----------------------------------
-    // 3. DOM → AppState
-    //    Search के लिए normalized value
-    // ----------------------------------
 
     AppState.searchKeyword =
         rawValue.trim().toLowerCase();
 
     AppState.currentPage = 1;
 
+    // ----------------------------------
+    // 2. AppState → Search DOM
+    // ----------------------------------
+
+    const searchValue =
+        AppState.searchKeyword;
+
+    if (jobSearch) {
+        jobSearch.value = searchValue;
+    }
+
+    if (headerSearch) {
+        headerSearch.value = searchValue;
+    }
 
     // ----------------------------------
-    // 4. CANCEL PREVIOUS SEARCH
+    // 3. CANCEL PREVIOUS SEARCH TIMER
     // ----------------------------------
 
     clearTimeout(debounceTimer);
 
-
     // ----------------------------------
-    // 5. DEBOUNCED EXPENSIVE OPERATIONS
+    // 4. DEBOUNCED SEARCH PROCESSING
     // ----------------------------------
 
     debounceTimer = setTimeout(() => {
 
-        // Persist Central State
-        saveAppState();
+        try {
 
-        // Central Search Pipeline
-        applySearchFilters();
+            saveAppState();
+            applySearchFilters();
+
+        } catch (err) {
+
+            console.warn(
+                "Search Processing Failed",
+                err
+            );
+
+        } finally {
+
+            debounceTimer = null;
+
+        }
 
     }, 250);
 }
+
     
     
     
@@ -1364,13 +1437,7 @@ function sortJobsList(jobs, sortVal) {
   
     
 
-  // ======================================
-// E2-2A-5A — DOM → CENTRAL STATE
-// ======================================
-
-function updateAppStateFromFilters() {
-
-
+function updateAppStateFromFilters(source = "desktop") {
 
     // ----------------------------------
     // Hero Filters → AppState
@@ -1383,48 +1450,91 @@ function updateAppStateFromFilters() {
 
 
     // ----------------------------------
-    // Desktop Filters → AppState
+    // Select DOM input source
+    // Desktop DOM OR Mobile DOM
+    // ----------------------------------
+    const isMobile = source === "mobile";
+
+    const categoryInput =
+        isMobile
+            ? mobileFilterCategory
+            : filterCategory;
+
+    const departmentInput =
+        isMobile
+            ? mobileFilterDepartment
+            : filterDepartment;
+
+    const qualificationInput =
+        isMobile
+            ? mobileFilterQualification
+            : filterQualification;
+
+    const stateInput =
+        isMobile
+            ? mobileFilterState
+            : filterState;
+
+    const jobTypeInput =
+        isMobile
+            ? mobileFilterJobType
+            : filterJobType;
+
+    const salaryInput =
+        isMobile
+            ? mobileFilterSalary
+            : filterSalary;
+
+    const lastDateInput =
+        isMobile
+            ? mobileFilterLastDate
+            : filterLastDate;
+
+
+    // ----------------------------------
+    // Selected DOM Input → AppState
     // ----------------------------------
     AppState.filters.category =
-        filterCategory?.value || "";
+        categoryInput?.value || "";
 
     AppState.filters.department =
-        filterDepartment?.value || "";
+        departmentInput?.value || "";
 
     AppState.filters.qualification =
-        filterQualification?.value || "";
+        qualificationInput?.value || "";
 
     AppState.filters.state =
-        filterState?.value || "";
+        stateInput?.value || "";
 
     AppState.filters.jobType =
-        filterJobType?.value || "";
+        jobTypeInput?.value || "";
 
     AppState.filters.salary =
-        filterSalary?.value || "";
+        salaryInput?.value || "";
 
     AppState.filters.lastDate =
-        filterLastDate?.value || "";
+        lastDateInput?.value || "";
 
 
-    // ----------------------------------
-    // Sort → AppState
-    // ----------------------------------
-    AppState.sortBy =
-        sortJobs?.value || "latest";
+    AppState.sortBy = sortJobs?.value || "latest";
+    AppState.currentPage = 1;
 
 
     // ----------------------------------
     // Save Central State
     // ----------------------------------
     saveAppState();
-}    
+}
+ 
+ 
+ 
+ 
    // ======================================
 // E2-2A — CENTRAL STATE FILTER PIPELINE
 // ======================================
 
 function applySearchFilters() {
-console.count("SEARCH PIPELINE");
+ 
     updateFilterCount();
 
 
@@ -1935,11 +2045,9 @@ window.addEventListener("resize", () => {
 
   
   
-  
-    
-    
-    // ======================================
+// ======================================
 // HEADER + HERO SEARCH EVENTS
+// E4-1 — PRODUCTION SEARCH EVENT FLOW
 // ======================================
 
 // --------------------------------------
@@ -1958,6 +2066,7 @@ if (jobSearch) {
 
 // --------------------------------------
 // Header Search Input
+// DOM → AppState → Debounced Search
 // --------------------------------------
 if (headerSearch) {
 
@@ -1972,16 +2081,34 @@ if (headerSearch) {
 
 // --------------------------------------
 // Header Search — Enter
+// Single Execution Only
 // --------------------------------------
 if (headerSearch) {
 
     headerSearch.addEventListener("keydown", (e) => {
 
+
         if (e.key !== "Enter") return;
 
         e.preventDefault();
 
+        // Cancel pending debounced search
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+
+        // Ensure Header DOM value is authoritative
+        // before immediate search execution.
+        handleSearchInput("header");
+
+        // handleSearchInput() schedules debounce.
+        // Cancel it and execute exactly once now.
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+
         applySearchFilters();
+
+        // Persist latest AppState
+        saveAppState();
 
     });
 
@@ -2090,10 +2217,7 @@ document.addEventListener("click", (e) => {
     // केवल UI hide होगा.
     hideHeaderSearchUI();
 
-});
-    
-    
-    
+});  
     
     
     
@@ -2226,7 +2350,7 @@ if (isMobileSearch()) {
        
        
     
-    // ======================================
+// ======================================
 // DESKTOP APPLY FILTERS
 // ======================================
 
@@ -2236,13 +2360,10 @@ if (applyFilters) {
 
         e.preventDefault();
 
-        // Desktop → Mobile
-        syncFilterInputs("desktop");
-
-        // Desktop → Central AppState
-        updateAppStateFromFilters();
-
-        // Central State → Filter Engine
+        // Desktop DOM → AppState
+        updateAppStateFromFilters("desktop");
+syncStateToInputs();
+        // AppState → Filter Engine
         applySearchFilters();
 
     });
@@ -2267,13 +2388,10 @@ if (mobileApplyFilters) {
 
         e.preventDefault();
 
-        // Mobile → Desktop
-        syncFilterInputs("mobile");
-
-        // Desktop → Central AppState
-        updateAppStateFromFilters();
-
-        // Apply
+        // Mobile DOM → AppState
+        updateAppStateFromFilters("mobile");
+syncStateToInputs();
+        // AppState → Filter Engine
         applySearchFilters();
 
         // Close drawer
@@ -2281,8 +2399,7 @@ if (mobileApplyFilters) {
 
     });
 
-}
-     
+}  
      
 if (prevPageBtn) {
     prevPageBtn.addEventListener("click", goToPreviousPage);
@@ -2596,7 +2713,3 @@ window.addEventListener("resize", () => {
      
     
   
-      
-      
-    
-
