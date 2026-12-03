@@ -296,14 +296,32 @@ const AppState = {
 // ======================================
 // F-10 — ALLOWED FILTER VALUES CONTRACT
 // ======================================
+// ======================================
+// F-10 — ALLOWED FILTER VALUES CONTRACT
+// ======================================
 const ALLOWED_FILTER_VALUES = Object.freeze({
     heroCategory: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
-    heroState: Object.freeze(["", "All India", "Uttar Pradesh", "Bihar", "Delhi", "Rajasthan", "Madhya Pradesh", "Gujarat", "Maharashtra"]),
+    heroState: Object.freeze([
+        "", "All India", "Andhra Pradesh", "Assam", "Bihar", "Chandigarh",
+        "Chhattisgarh", "Delhi", "Gujarat", "Haryana", "Himachal Pradesh",
+        "Jharkhand", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha",
+        "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh",
+        "Uttarakhand", "West Bengal"
+    ]),
     category: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
-    department: Object.freeze(["", "SSC", "UPSC", "Railway", "Banking", "Police", "Teaching"]),
+    department: Object.freeze([
+        "", "SSC", "UPSC", "Railway", "Banking", "Defence", "Police",
+        "Teaching", "Insurance", "Power", "Oil & Gas", "Healthcare", "State PSC"
+    ]),
     qualification: Object.freeze(["", "10th Pass", "12th Pass", "Diploma", "ITI", "Graduate", "Post Graduate"]),
-    state: Object.freeze(["", "All India", "Uttar Pradesh", "Bihar", "Delhi", "Rajasthan", "Madhya Pradesh", "Gujarat", "Maharashtra"]),
-    jobType: Object.freeze(["", "Permanent", "Contract", "Online Form", "Offline Form"]),
+    state: Object.freeze([
+        "", "All India", "Andhra Pradesh", "Assam", "Bihar", "Chandigarh",
+        "Chhattisgarh", "Delhi", "Gujarat", "Haryana", "Himachal Pradesh",
+        "Jharkhand", "Kerala", "Madhya Pradesh", "Maharashtra", "Odisha",
+        "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh",
+        "Uttarakhand", "West Bengal"
+    ]),
+    jobType: Object.freeze(["", "Permanent", "Contract", "Online Form", "Offline Form", "Admit Card", "Result"]),
     salary: Object.freeze(["", "₹20,000+", "₹30,000+", "₹50,000+", "₹80,000+", "₹1,00,000+"]),
     lastDate: Object.freeze(["", "Today", "This Week", "This Month"])
 });
@@ -1202,16 +1220,33 @@ function handleSearchInput(source) {
 // ======================================
 function parseSalary(value) {
     if (typeof value === "number") {
-        return Number.isFinite(value) && value >= 0 ? value : 0;
+        return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
     }
     if (typeof value !== "string") return 0;
 
-    const digitsOnly = value.replace(/[^0-9]/g, "");
-    if (!digitsOnly) return 0;
+    const cleaned = value.trim().toLowerCase();
+    if (!cleaned) return 0;
 
-    const parsed = parseInt(digitsOnly, 10);
-    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    // Range होने पर न्यूनतम (पहला) मान लें, जैसे "₹25,000 - ₹50,000" -> "₹25,000"
+    const primarySegment = cleaned.split(/\s*(?:-|to|–|—)\s*/)[0];
+
+    // दशमलव से पहले का हिस्सा निकालें (जैसे "25,500.00" -> "25500", "6.5 lpa" -> 6.5)
+    const numericMatch = primarySegment.replace(/,/g, "").match(/(\d+(?:\.\d+)?)/);
+    if (!numericMatch) return 0;
+
+    let amount = Number(numericMatch[1]);
+    if (!Number.isFinite(amount) || amount < 0) return 0;
+
+    // Short unit multipliers (k / lakh / lpa)
+    if (/\blpa\b|\blakh\b/.test(primarySegment)) {
+        amount = amount * 100000;
+    } else if (/\d\s*k\b/.test(primarySegment)) {
+        amount = amount * 1000;
+    }
+
+    return Math.floor(amount);
 }
+
 
 // ======================================
 // F-11 — DEFENSIVE DATE PARSER
@@ -1249,12 +1284,10 @@ function parseJobDate(rawDate) {
         return null;
     }
 
-    // 3. Fallback standard JS Date parsing
-    const fallback = new Date(cleaned);
-    if (Number.isNaN(fallback.getTime())) return null;
-    fallback.setHours(0, 0, 0, 0);
-    return fallback;
+        // 3. Strict Mode: Reject ambiguous or partial strings
+    return null;
 }
+
 
 // ======================================
 // 16. JOB FILTER ENGINE
@@ -1298,8 +1331,42 @@ function filterJobs(jobs, keyword, filters) {
         if (heroStateVal && job.state !== heroStateVal) return false;
 
         if (catVal && job.category !== catVal) return false;
-        if (deptVal && job.department !== deptVal) return false;
-        if (qualVal && job.qualification !== qualVal) return false;
+                // F-10 — Semantic Department Matching
+        if (deptVal) {
+            const deptLower = job.department.toLowerCase();
+            const departmentGroups = {
+                Banking: /^(banking|sbi|ibps|rbi|nabard|idbi|finance|ifsca)$/,
+                Teaching: /^(teaching|education|cbse)$/,
+                "State PSC": /(psc|upsssc|bssc|hssc|osssc|uksssc|gsssb|jssc)/
+            };
+
+            if (departmentGroups[deptVal]) {
+                if (!departmentGroups[deptVal].test(deptLower)) return false;
+            } else if (job.department !== deptVal) {
+                return false;
+            }
+        }
+
+        // F-10 — Composite Qualification Matching
+        if (qualVal) {
+            const qualLower = job.qualification.toLowerCase();
+            const qualificationPatterns = {
+                "10th Pass": /10th/,
+                "12th Pass": /12th/,
+                "Diploma": /diploma/,
+                "ITI": /\biti\b/,
+                "Graduate": /(graduate|b\.tech|b\.e\.|b\.sc|b\.com|bca|mbbs|ll\.b|b\.ed|degree)/,
+                "Post Graduate": /(post graduate|\bpg\b|master|\bmd\b|\bca\b)/
+            };
+
+            const pattern = qualificationPatterns[qualVal];
+            if (pattern) {
+                if (!pattern.test(qualLower)) return false;
+            } else if (job.qualification !== qualVal) {
+                return false;
+            }
+        }
+
         if (stateVal && job.state !== stateVal) return false;
         if (typeVal && job.jobtype !== typeVal) return false;
 
