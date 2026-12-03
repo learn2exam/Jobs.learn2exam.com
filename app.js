@@ -132,19 +132,70 @@ function initializeApp() {
     syncStateToInputs();
 
     loadBookmarks();
-    setupBookmarkButtons();
+    
     updateBookmarkIcons();
 
     applySearchFilters();
 }
 
 
+
 // ======================================
-// DOM Ready
+// F-07 — INDIVIDUAL JOB FIELD VALIDATION
 // ======================================
-window.addEventListener("DOMContentLoaded", () => {
-    loadTheme();
-});
+function validateAndNormalizeJobs(rawList) {
+    const validCategories = ["Latest Jobs", "Admit Card", "Results", "Syllabus"];
+
+    return rawList
+        .filter(item => item && typeof item === "object" && !Array.isArray(item))
+        .filter(item => {
+            const hasValidId =
+                (typeof item.id === "string" || typeof item.id === "number") &&
+                String(item.id).trim() !== "";
+            const hasValidTitle =
+                typeof item.title === "string" && item.title.trim() !== "";
+            return hasValidId && hasValidTitle;
+        })
+        .map(item => {
+            const rawPosts = Number(item.posts);
+            const safePosts =
+                Number.isFinite(rawPosts) && rawPosts >= 0
+                    ? Math.floor(rawPosts)
+                    : 0;
+
+            const rawSalary = Number(item.salary);
+            const safeSalary =
+                Number.isFinite(rawSalary) && rawSalary >= 0
+                    ? Math.floor(rawSalary)
+                    : 0;
+
+            const rawCategory = String(item.category || "").trim();
+            const safeCategory = validCategories.includes(rawCategory)
+                ? rawCategory
+                : "Latest Jobs";
+
+            const rawLastDate = String(item.lastdate || "").trim();
+            const isValidLastDate =
+                rawLastDate.toLowerCase() === "today" ||
+                parseJobDate(rawLastDate) !== null;
+
+            return {
+                ...item,
+                id: String(item.id).trim(),
+                title: item.title.trim(),
+                department: String(item.department || "General").trim() || "General",
+                qualification: String(item.qualification || "Not Specified").trim() || "Not Specified",
+                category: safeCategory,
+                state: String(item.state || "All India").trim() || "All India",
+                jobtype: String(item.jobtype || "Permanent").trim() || "Permanent",
+                status: String(item.status || "Active").trim() || "Active",
+                posts: safePosts,
+                salary: safeSalary,
+                lastdate: isValidLastDate ? rawLastDate : ""
+            };
+        });
+}
+
 
 
 // ======================================
@@ -163,60 +214,29 @@ fetch("assets/data/jobs.json")
 
         return response.json();
     })
-    .then(data => {
-
-    // ----------------------------------
-    // FIX-02 — Root Data Shape Validation
-    // ----------------------------------
-    if (!Array.isArray(data)) {
-        throw new Error("Invalid jobs data format");
-    }
-
-    allJobs = data;
-    initializeApp();
-})
-    .catch(error => {
-
-        console.error(
-            "Failed to initialize application:",
-            error
-        );
-
-        if (jobList) {
-            jobList.innerHTML = "";
+        .then(data => {
+        // F-06 — Root Data Shape Validation
+        if (!Array.isArray(data)) {
+            throw new Error("Invalid jobs data format");
         }
 
-        if (emptyState) {
-            emptyState.classList.remove("hidden");
+        // F-07 — Individual Job-Field Validation
+        const validJobs = validateAndNormalizeJobs(data);
 
-            emptyState.innerHTML = `
-                <div class="text-center py-10">
-                    <i class="fa-solid fa-triangle-exclamation text-4xl text-red-500 mb-4"></i>
-
-                    <h2 class="text-xl font-bold text-slate-800 dark:text-white">
-                        Unable to Load Jobs
-                    </h2>
-
-                    <p class="mt-2 text-slate-500 dark:text-slate-400">
-                        We couldn't load the latest job data.
-                        Please refresh the page and try again.
-                    </p>
-
-                    <button
-                        type="button"
-                        onclick="window.location.reload()"
-                        class="mt-5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition"
-                    >
-                        Retry
-                    </button>
-                </div>
-            `;
+                if (validJobs.length === 0) {
+            throw new Error("No valid job records available in jobs.json");
         }
 
-        if (paginationContainer) {
-            paginationContainer.classList.add("hidden");
-        }
 
+        allJobs = validJobs;
+        initializeApp();
+    })
+       .catch(error => {
+        console.error("[Learn2Exam] Job Data Fetch Failed:", error);
+        showUserFacingErrorUI({
+            title: "Unable to Load Jobs",
+            message: "We couldn't load the latest job data. Please refresh the page and try again."
+        });
     });
 
 
@@ -225,13 +245,32 @@ fetch("assets/data/jobs.json")
 
 
 
+
     
     
     
-// --------------------------------------
-// Bookmark State
-// --------------------------------------
+// ======================================
+// 8A. BOOKMARK FEATURE STATE (DECOUPLED ARCHITECTURE)
+// ======================================
+// Architecture Note (F-04 / Phase 8):
+// `bookmarkedJobs` is an independent feature state persisted under
+// `BOOKMARKS_STORAGE_KEY` ("bookmarks") so saved jobs remain shared
+// across index.html and bookmarks.html without polluting `AppState`.
+const BOOKMARKS_STORAGE_KEY = "bookmarks";
 let bookmarkedJobs = [];
+
+ 
+ 
+ // ======================================
+// 3. STATE ARCHITECTURE BOUNDARIES (F-04)
+// ======================================
+// 1. AppState       : Main application state (search, filters, sort, pagination, results)
+// 2. bookmarkedJobs : Independent Bookmark feature state (persisted in localStorage "bookmarks")
+// 3. Theme State    : Independent UI theme state (persisted in localStorage "theme")
+// Note: These three states are intentionally decoupled and must NOT be merged into AppState.
+
+ 
+ 
  
 // ======================================
 // 3. APPLICATION STATE
@@ -254,8 +293,47 @@ const AppState = {
     }
 };  
 
+// ======================================
+// F-10 — ALLOWED FILTER VALUES CONTRACT
+// ======================================
+const ALLOWED_FILTER_VALUES = Object.freeze({
+    heroCategory: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
+    heroState: Object.freeze(["", "All India", "Uttar Pradesh", "Bihar", "Delhi", "Rajasthan", "Madhya Pradesh", "Gujarat", "Maharashtra"]),
+    category: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
+    department: Object.freeze(["", "SSC", "UPSC", "Railway", "Banking", "Police", "Teaching"]),
+    qualification: Object.freeze(["", "10th Pass", "12th Pass", "Diploma", "ITI", "Graduate", "Post Graduate"]),
+    state: Object.freeze(["", "All India", "Uttar Pradesh", "Bihar", "Delhi", "Rajasthan", "Madhya Pradesh", "Gujarat", "Maharashtra"]),
+    jobType: Object.freeze(["", "Permanent", "Contract", "Online Form", "Offline Form"]),
+    salary: Object.freeze(["", "₹20,000+", "₹30,000+", "₹50,000+", "₹80,000+", "₹1,00,000+"]),
+    lastDate: Object.freeze(["", "Today", "This Week", "This Month"])
+});
 
-  
+function normalizeFilterValue(key, value) {
+    const allowed = ALLOWED_FILTER_VALUES[key];
+    if (!Array.isArray(allowed)) return "";
+    return typeof value === "string" && allowed.includes(value) ? value : "";
+}
+
+// ======================================
+// F-13 — ALLOWED SORT VALUES CONTRACT
+// ======================================
+const ALLOWED_SORT_VALUES = Object.freeze([
+    "latest",
+    "oldest",
+    "salary",
+    "salaryLow",
+    "posts",
+    "az",
+    "za",
+    "lastdate"
+]);
+
+function normalizeSortValue(value) {
+    return typeof value === "string" && ALLOWED_SORT_VALUES.includes(value)
+        ? value
+        : "latest";
+}
+
     
 // ======================================
 // LOCAL STORAGE MANAGER
@@ -271,7 +349,7 @@ const StorageManager = {
         );
         return true; // Explicit Success Signal
     } catch (err) {
-        console.warn("Storage Save Failed", err);
+        console.warn("[Learn2Exam] Storage Save Failed", err);
         return false; // Explicit Failure Signal
     }
 }
@@ -286,7 +364,7 @@ const StorageManager = {
                 : defaultValue;
 
         } catch (err) {
-            console.warn("Storage Load Failed", err);
+            console.warn("[Learn2Exam] Storage Load Failed", err);
             return defaultValue;
         }
     },
@@ -295,7 +373,7 @@ const StorageManager = {
         try {
             localStorage.removeItem(key);
         } catch (err) {
-            console.warn("Storage Remove Failed", err);
+            console.warn("[Learn2Exam] Storage Remove Failed", err);
         }
     }
 
@@ -313,6 +391,23 @@ let currentShareData = null;
 // 11. APPLICATION STATE PERSISTENCE
 // E4-3 — LOCALSTORAGE WRITE OPTIMIZATION (FINAL & ACCURATE)
 // ======================================
+
+const APP_STATE_STORAGE_KEY = "learn2exam_app_state";
+const APP_STATE_SCHEMA_VERSION = 1;
+
+function serializeAppState() {
+    return {
+        schemaVersion: APP_STATE_SCHEMA_VERSION,
+        currentPage: AppState.currentPage,
+        searchKeyword: AppState.searchKeyword,
+        sortBy: AppState.sortBy,
+        filters: {
+            ...AppState.filters
+        }
+    };
+}
+
+
 
 let appStateSaveTimer = null;
 let appStatePersistencePending = false;
@@ -337,19 +432,12 @@ function saveAppState() {
 
         try {
 
-            const stateToSave = {
-    currentPage: AppState.currentPage,
-    searchKeyword: AppState.searchKeyword,
-    sortBy: AppState.sortBy,
-    filters: {
-        ...AppState.filters
-    }
-};
+                        const isSaved = StorageManager.save(
+                APP_STATE_STORAGE_KEY,
+                serializeAppState()
+            );
 
-const isSaved = StorageManager.save(
-    "learn2exam_app_state",
-    stateToSave
-);
+
 
             // Clear pending flag ONLY if save explicitly succeeded
             if (isSaved === true) {
@@ -359,7 +447,7 @@ const isSaved = StorageManager.save(
         } catch (err) {
 
             console.warn(
-                "AppState Save Failed",
+                "[Learn2Exam] AppState Save Failed",
                 err
             );
 
@@ -389,19 +477,11 @@ function flushAppState() {
 
     try {
 
-        const stateToSave = {
-    currentPage: AppState.currentPage,
-    searchKeyword: AppState.searchKeyword,
-    sortBy: AppState.sortBy,
-    filters: {
-        ...AppState.filters
-    }
-};
+                    const isSaved = StorageManager.save(
+                APP_STATE_STORAGE_KEY,
+                serializeAppState()
+            );
 
-const isSaved = StorageManager.save(
-    "learn2exam_app_state",
-    stateToSave
-);
 
         if (isSaved === true) {
             appStatePersistencePending = false;
@@ -410,7 +490,7 @@ const isSaved = StorageManager.save(
     } catch (err) {
 
         console.warn(
-            "AppState Flush Failed",
+            "[Learn2Exam] AppState Flush Failed",
             err
         );
 
@@ -429,34 +509,26 @@ function restoreAppState() {
 
     let savedState = null;
 
-    try {
-
-        savedState =
-            StorageManager.load(
-                "learn2exam_app_state"
-            );
-
+        try {
+        savedState = StorageManager.load(APP_STATE_STORAGE_KEY);
     } catch (err) {
-
-        console.warn(
-            "AppState Restore Failed",
-            err
-        );
-
+        console.warn("[Learn2Exam] AppState Restore Failed", err);
         isRestoringAppState = false;
         return;
     }
 
-
     // ----------------------------------
-    // Validate Root State
+    // Validate Root State & Schema Version (F-19)
     // ----------------------------------
-
     if (
         !savedState ||
         typeof savedState !== "object" ||
-        Array.isArray(savedState)
+        Array.isArray(savedState) ||
+        savedState.schemaVersion !== APP_STATE_SCHEMA_VERSION
     ) {
+        if (savedState && savedState.schemaVersion !== APP_STATE_SCHEMA_VERSION) {
+            StorageManager.remove(APP_STATE_STORAGE_KEY);
+        }
         isRestoringAppState = false;
         return;
     }
@@ -465,88 +537,47 @@ function restoreAppState() {
     // ----------------------------------
     // Restore Primitive State
     // ----------------------------------
-
     if (
         Number.isInteger(savedState.currentPage) &&
         savedState.currentPage >= 1
     ) {
-        AppState.currentPage =
-            savedState.currentPage;
+        AppState.currentPage = savedState.currentPage;
     }
 
-
-    if (
-        typeof savedState.searchKeyword === "string"
-    ) {
-        AppState.searchKeyword =
-            savedState.searchKeyword;
+    if (typeof savedState.searchKeyword === "string") {
+        AppState.searchKeyword = savedState.searchKeyword;
     }
 
+        AppState.sortBy = normalizeSortValue(savedState.sortBy);
 
-    const allowedSortValues = [
-    "latest",
-    "oldest",
-    "salary",
-    "salaryLow",
-    "posts",
-    "az",
-    "za",
-    "lastdate"
-];
 
-if (allowedSortValues.includes(savedState.sortBy)) {
-    AppState.sortBy = savedState.sortBy;
-}
-
+    
 
     // ----------------------------------
-    // Restore Filters Safely
+    // F-10 — Restore Filters Safely (Allowed-Value Validation)
     // ----------------------------------
-
     if (
         savedState.filters &&
         typeof savedState.filters === "object" &&
         !Array.isArray(savedState.filters)
     ) {
-
-        const filterKeys = [
-            "heroCategory",
-            "heroState",
-            "category",
-            "department",
-            "qualification",
-            "state",
-            "jobType",
-            "salary",
-            "lastDate"
-        ];
-
-        filterKeys.forEach(key => {
-
-            if (
-                typeof savedState.filters[key] === "string"
-            ) {
-                AppState.filters[key] =
-                    savedState.filters[key];
+        Object.keys(ALLOWED_FILTER_VALUES).forEach(key => {
+            const val = savedState.filters[key];
+            if (typeof val === "string" && ALLOWED_FILTER_VALUES[key].includes(val)) {
+                AppState.filters[key] = val;
             }
-
         });
-
     }
-
 
     // ----------------------------------
     // Restore Filtered Jobs Safely
     // Do not trust persisted derived data
     // ----------------------------------
-
     AppState.filteredJobs = [];
-
 
     // ----------------------------------
     // Restored State is Already Persisted
     // ----------------------------------
-
     appStatePersistencePending = false;
 
     clearTimeout(appStateSaveTimer);
@@ -557,35 +588,42 @@ if (allowedSortValues.includes(savedState.sortBy)) {
 }
 
 
-// ======================================
-// E4-3 — APPLICATION LIFECYCLE FLUSH
-// Safe Separate Event Binding
-// ======================================
 
 
-// 1. Visibility Change: Runs when switching tabs/minimizing
-document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") {
-        flushAppState();
+// ======================================
+// 12. THEME MANAGEMENT (F-25, F-26, F-27, F-28 HARDENED)
+// ======================================
+// Architecture Note (F-04 / Phase 9):
+// Theme state is an independent UI state persisted under `THEME_STORAGE_KEY`
+// ("theme") and intentionally decoupled from `AppState`.
+const THEME_STORAGE_KEY = "theme";
+const ALLOWED_THEMES = Object.freeze(["dark", "light"]);
+
+function getStoredTheme() {
+    try {
+        const raw = localStorage.getItem(THEME_STORAGE_KEY);
+        if (typeof raw === "string" && ALLOWED_THEMES.includes(raw)) {
+            return raw;
+        }
+        if (raw !== null) {
+            localStorage.removeItem(THEME_STORAGE_KEY);
+        }
+        return null;
+    } catch (err) {
+        console.warn("[Learn2Exam] Theme Storage Read Failed:", err);
+        return null;
     }
-});
+}
 
+function persistTheme(theme) {
+    if (!ALLOWED_THEMES.includes(theme)) return;
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (err) {
+        console.warn("[Learn2Exam] Theme Storage Write Failed:", err);
+    }
+}
 
-// 2. Page Hide: Mobile / Safari Lifecycle Exit (Always Flush)
-window.addEventListener("pagehide", () => {
-    flushAppState();
-});
-
-
-// 3. Before Unload: Desktop Tab Close / Reload (Always Flush)
-window.addEventListener("beforeunload", () => {
-    flushAppState();
-});
-
-    
-// ======================================
-// 12. THEME MANAGEMENT
-// ======================================
 function updateThemeIcon() {
     if (!themeIcon) return;
 
@@ -595,34 +633,39 @@ function updateThemeIcon() {
         themeIcon.className = "fa-solid fa-moon";
     }
 }
-    
-function enableDarkMode() {
-    html.classList.add("dark");
-    localStorage.setItem("theme", "dark");
-    updateThemeIcon();
-}
-function enableLightMode() {
-    html.classList.remove("dark");
-    localStorage.setItem("theme", "light");
+
+function applyTheme(theme, { persist = true } = {}) {
+    const safeTheme = ALLOWED_THEMES.includes(theme) ? theme : "light";
+
+    if (safeTheme === "dark") {
+        html.classList.add("dark");
+    } else {
+        html.classList.remove("dark");
+    }
+
+    if (persist) {
+        persistTheme(safeTheme);
+    }
+
     updateThemeIcon();
 }
 
 function loadTheme() {
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark") {
-        enableDarkMode();
+    const savedTheme = getStoredTheme();
+    if (savedTheme) {
+        applyTheme(savedTheme, { persist: false });
         return;
     }
-    if (savedTheme === "light") {
-        enableLightMode();
-        return;
-    }
-    if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        enableDarkMode();
-    } else {
-        enableLightMode();
-    }
+
+    const prefersDark =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+    applyTheme(prefersDark ? "dark" : "light", { persist: false });
 }
+
+// F-28 — Immediate Theme Initialization (prevents FOUC before DOMContentLoaded)
+loadTheme();
 
 // ======================================
 // 13. MOBILE MENU
@@ -930,25 +973,6 @@ function clearSearch() {
     // Apply Central State
     applySearchFilters();
 }
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
-
 
     // ======================================
 // E2-2A-5B — STATE → DOM SYNCHRONIZATION
@@ -1085,22 +1109,7 @@ function syncStateToInputs() {
     updateFilterCount();
 
 
-console.log("E2-2A-5B CONTROL:", {
-    stateSearch: AppState.searchKeyword,
-    domJobSearch: jobSearch?.value,
-    domHeaderSearch: headerSearch?.value,
 
-    stateCategory: AppState.filters.category,
-    domCategory: filterCategory?.value,
-    domMobileCategory: mobileFilterCategory?.value,
-
-    stateState: AppState.filters.state,
-    domState: filterState?.value,
-    domMobileState: mobileFilterState?.value,
-
-    stateSort: AppState.sortBy,
-    domSort: sortJobs?.value
-});
 
 } 
   
@@ -1111,7 +1120,6 @@ console.log("E2-2A-5B CONTROL:", {
 // DOM → AppState → DOM
 // ======================================
 // ======================================
-// E4-1 — SEARCH PERFORMANCE HARDENING
 // Immediate Raw Sync + Debounced Processing
 // ======================================
 
@@ -1121,73 +1129,38 @@ console.log("E2-2A-5B CONTROL:", {
 // ======================================
 
 
+// 1. handleSearchInput — Space-safe DOM Sync
 function handleSearchInput(source) {
-
-    const input =
-        source === "header"
-            ? headerSearch
-            : jobSearch;
-
+    const input = source === "header" ? headerSearch : jobSearch;
     if (!input) return;
-
-    // ----------------------------------
-    // 1. DOM → AppState
-    // ----------------------------------
 
     const rawValue = input.value;
 
-    AppState.searchKeyword =
-        rawValue.trim().toLowerCase();
-
+    // DOM → AppState (Normalized for search engine)
+    AppState.searchKeyword = rawValue.trim().toLowerCase();
     AppState.currentPage = 1;
 
-    // ----------------------------------
-    // 2. AppState → Search DOM
-    // ----------------------------------
-
-    const searchValue =
-        AppState.searchKeyword;
-
-    if (jobSearch) {
-        jobSearch.value = searchValue;
+    // AppState/Raw → Search DOM (Preserves spaces while typing)
+    if (jobSearch && jobSearch !== input) {
+        jobSearch.value = rawValue;
     }
-
-    if (headerSearch) {
-        headerSearch.value = searchValue;
+    if (headerSearch && headerSearch !== input) {
+        headerSearch.value = rawValue;
     }
-
-    // ----------------------------------
-    // 3. CANCEL PREVIOUS SEARCH TIMER
-    // ----------------------------------
 
     clearTimeout(debounceTimer);
-
-    // ----------------------------------
-    // 4. DEBOUNCED SEARCH PROCESSING
-    // ----------------------------------
-
     debounceTimer = setTimeout(() => {
-
         try {
-
             saveAppState();
             applySearchFilters();
-
         } catch (err) {
-
-            console.warn(
-                "Search Processing Failed",
-                err
-            );
-
+            console.warn("[Learn2Exam] Search Processing Failed", err);
         } finally {
-
             debounceTimer = null;
-
         }
-
     }, 250);
 }
+
 
     
     
@@ -1225,21 +1198,75 @@ function handleSearchInput(source) {
 // ======================================
 // SALARY PARSER
 // ======================================
-
+// ======================================
+// F-12 — DEFENSIVE SALARY PARSER
+// ======================================
 function parseSalary(value) {
-    return parseInt(
-        value.replace(/[^0-9]/g, ""),
-        10
-    );
+    if (typeof value === "number") {
+        return Number.isFinite(value) && value >= 0 ? value : 0;
+    }
+    if (typeof value !== "string") return 0;
+
+    const digitsOnly = value.replace(/[^0-9]/g, "");
+    if (!digitsOnly) return 0;
+
+    const parsed = parseInt(digitsOnly, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
 }
-  
-  
+
+// ======================================
+// F-11 — DEFENSIVE DATE PARSER
+// ======================================
+function parseJobDate(rawDate) {
+    if (typeof rawDate !== "string") return null;
+    const cleaned = rawDate.trim();
+    if (!cleaned) return null;
+
+    // 1. ISO Format: YYYY-MM-DD
+    const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(cleaned);
+    if (isoMatch) {
+        const y = Number(isoMatch[1]);
+        const m = Number(isoMatch[2]) - 1;
+        const d = Number(isoMatch[3]);
+        const dt = new Date(y, m, d);
+        if (dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d) {
+            dt.setHours(0, 0, 0, 0);
+            return dt;
+        }
+        return null;
+    }
+
+    // 2. Indian Format: DD-MM-YYYY or DD/MM/YYYY
+    const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(cleaned);
+    if (dmyMatch) {
+        const d = Number(dmyMatch[1]);
+        const m = Number(dmyMatch[2]) - 1;
+        const y = Number(dmyMatch[3]);
+        const dt = new Date(y, m, d);
+        if (dt.getFullYear() === y && dt.getMonth() === m && dt.getDate() === d) {
+            dt.setHours(0, 0, 0, 0);
+            return dt;
+        }
+        return null;
+    }
+
+    // 3. Fallback standard JS Date parsing
+    const fallback = new Date(cleaned);
+    if (Number.isNaN(fallback.getTime())) return null;
+    fallback.setHours(0, 0, 0, 0);
+    return fallback;
+}
+
 // ======================================
 // 16. JOB FILTER ENGINE
 // ======================================
 function filterJobs(jobs, keyword, filters) {
+    if (!Array.isArray(jobs) || jobs.length === 0) return [];
+    const safeFilters =
+        filters && typeof filters === "object" ? filters : {};
 
     const {
+
         heroCatVal,
         heroStateVal,
         catVal,
@@ -1249,7 +1276,7 @@ function filterJobs(jobs, keyword, filters) {
         typeVal,
         salVal,
         dateVal
-    } = filters;
+    } = safeFilters;
 
     return jobs.filter((job) => {
 
@@ -1277,121 +1304,145 @@ function filterJobs(jobs, keyword, filters) {
         if (stateVal && job.state !== stateVal) return false;
         if (typeVal && job.jobtype !== typeVal) return false;
 
+        // F-12 — Defensive Salary Check
         if (salVal) {
             const minSalary = parseSalary(salVal);
-
-            if (job.salary < minSalary) return false;
+            const jobSalary = parseSalary(job.salary);
+            if (minSalary > 0 && jobSalary < minSalary) return false;
         }
 
+        // F-11 — Defensive Date Check
         if (dateVal) {
+            const rawDate = String(job.lastdate || "").trim();
+            if (!rawDate) return false;
+
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
-            const jobDate = new Date(job.lastdate);
-            jobDate.setHours(0, 0, 0, 0);
+            const jobDate = parseJobDate(rawDate);
 
-            if (isNaN(jobDate.getTime())) {
-
-                if (
-                    dateVal === "Today" &&
-                    job.lastdate.toLowerCase() !== "today"
-                ) {
-                    return false;
+            if (!jobDate) {
+                if (dateVal === "Today" && rawDate.toLowerCase() === "today") {
+                    return true;
                 }
-
-            } else {
-
-                const diffTime = jobDate - today;
-
-                const diffDays =
-                    Math.ceil(
-                        diffTime / (1000 * 60 * 60 * 24)
-                    );
-
-                if (dateVal === "Today" && diffDays !== 0)
-                    return false;
-
-                if (
-                    dateVal === "This Week" &&
-                    (diffDays < 0 || diffDays > 7)
-                )
-                    return false;
-
-                if (
-                    dateVal === "This Month" &&
-                    (diffDays < 0 || diffDays > 30)
-                )
-                    return false;
+                return false;
             }
+
+            const diffDays = Math.round((jobDate - today) / (1000 * 60 * 60 * 24));
+
+            if (dateVal === "Today" && diffDays !== 0) return false;
+            if (dateVal === "This Week" && (diffDays < 0 || diffDays > 7)) return false;
+            if (dateVal === "This Month" && (diffDays < 0 || diffDays > 30)) return false;
         }
 
         return true;
     });
 }
-    
+
 // ======================================
-// 17. JOB SORTING
+// ======================================
+// F-14 — DEFENSIVE NUMERIC PARSER FOR SORTING
+// ======================================
+function parseSafeNumber(value) {
+    if (typeof value === "number") {
+        return Number.isFinite(value) ? value : 0;
+    }
+    if (typeof value !== "string") return 0;
+
+    const digitsOnly = value.replace(/[^0-9.-]/g, "");
+    if (!digitsOnly) return 0;
+
+    const parsed = Number(digitsOnly);
+    return Number.isFinite(parsed) ? parsed : 0;
+}
+
+// ======================================
+// 17. JOB SORTING (F-13, F-14, F-15 HARDENED)
 // ======================================
 function sortJobsList(jobs, sortVal) {
+    if (!Array.isArray(jobs)) return [];
 
+    const safeSortVal = normalizeSortValue(sortVal);
     const sortedJobs = [...jobs];
 
-    if (sortVal === "salary") {
+    // Helper: Predictable fallback tie-breaker by latest ID
+    const compareByLatestId = (a, b) =>
+        parseSafeNumber(b?.id) - parseSafeNumber(a?.id);
 
+    if (safeSortVal === "salary") {
+        sortedJobs.sort((a, b) => {
+            const diff = parseSalary(b?.salary) - parseSalary(a?.salary);
+            return diff !== 0 ? diff : compareByLatestId(a, b);
+        });
+
+    } else if (safeSortVal === "salaryLow") {
+        sortedJobs.sort((a, b) => {
+            const salA = parseSalary(a?.salary);
+            const salB = parseSalary(b?.salary);
+            // Missing/0 salary को सबसे नीचे रखें ताकि असली कम सैलरी ऊपर दिखे
+            if (salA === 0 && salB > 0) return 1;
+            if (salB === 0 && salA > 0) return -1;
+            const diff = salA - salB;
+            return diff !== 0 ? diff : compareByLatestId(a, b);
+        });
+
+    } else if (safeSortVal === "posts") {
+        sortedJobs.sort((a, b) => {
+            const diff = parseSafeNumber(b?.posts) - parseSafeNumber(a?.posts);
+            return diff !== 0 ? diff : compareByLatestId(a, b);
+        });
+
+    } else if (safeSortVal === "az") {
+        sortedJobs.sort((a, b) => {
+            const titleA = String(a?.title || "").trim();
+            const titleB = String(b?.title || "").trim();
+            const diff = titleA.localeCompare(titleB, "hi");
+            return diff !== 0 ? diff : compareByLatestId(a, b);
+        });
+
+    } else if (safeSortVal === "za") {
+        sortedJobs.sort((a, b) => {
+            const titleA = String(a?.title || "").trim();
+            const titleB = String(b?.title || "").trim();
+            const diff = titleB.localeCompare(titleA, "hi");
+            return diff !== 0 ? diff : compareByLatestId(a, b);
+        });
+
+    } else if (safeSortVal === "lastdate") {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const todayMs = todayStart.getTime();
+
+        const getSortableTimestamp = (rawDate) => {
+            if (typeof rawDate !== "string") return Number.POSITIVE_INFINITY;
+            const cleaned = rawDate.trim();
+            if (!cleaned) return Number.POSITIVE_INFINITY;
+            if (cleaned.toLowerCase() === "today") return todayMs;
+
+            const parsedDate = parseJobDate(cleaned);
+            return parsedDate ? parsedDate.getTime() : Number.POSITIVE_INFINITY;
+        };
+
+        sortedJobs.sort((a, b) => {
+            const timeA = getSortableTimestamp(a?.lastdate);
+            const timeB = getSortableTimestamp(b?.lastdate);
+            if (timeA === timeB) return compareByLatestId(a, b);
+            return timeA - timeB;
+        });
+
+    } else if (safeSortVal === "oldest") {
         sortedJobs.sort(
-            (a, b) => b.salary - a.salary
-        );
-
-    } else if (sortVal === "salaryLow") {
-
-        sortedJobs.sort(
-            (a, b) => a.salary - b.salary
-        );
-
-    } else if (sortVal === "posts") {
-
-        sortedJobs.sort(
-            (a, b) => b.posts - a.posts
-        );
-
-    } else if (sortVal === "az") {
-
-        sortedJobs.sort(
-            (a, b) =>
-                a.title.localeCompare(b.title, "hi")
-        );
-
-    } else if (sortVal === "za") {
-
-        sortedJobs.sort(
-            (a, b) =>
-                b.title.localeCompare(a.title, "hi")
-        );
-
-    } else if (sortVal === "lastdate") {
-
-        sortedJobs.sort(
-            (a, b) =>
-                new Date(a.lastdate).getTime() -
-                new Date(b.lastdate).getTime()
-        );
-
-    } else if (sortVal === "oldest") {
-
-        sortedJobs.sort(
-            (a, b) => Number(a.id) - Number(b.id)
+            (a, b) => parseSafeNumber(a?.id) - parseSafeNumber(b?.id)
         );
 
     } else {
-
-        sortedJobs.sort(
-            (a, b) => Number(b.id) - Number(a.id)
-        );
-
+        // Default: "latest"
+        sortedJobs.sort(compareByLatestId);
     }
 
     return sortedJobs;
 }
+
     
 // ======================================
 // 18. RESULTS UI
@@ -1440,13 +1491,13 @@ function sortJobsList(jobs, sortVal) {
 function updateAppStateFromFilters(source = "desktop") {
 
     // ----------------------------------
-    // Hero Filters → AppState
+    // Hero Filters → AppState (F-02 Validated Boundary)
     // ----------------------------------
     AppState.filters.heroCategory =
-        heroCategory?.value || "";
+        normalizeFilterValue("heroCategory", heroCategory?.value);
 
     AppState.filters.heroState =
-        heroState?.value || "";
+        normalizeFilterValue("heroState", heroState?.value);
 
 
     // ----------------------------------
@@ -1492,31 +1543,31 @@ function updateAppStateFromFilters(source = "desktop") {
 
 
     // ----------------------------------
-    // Selected DOM Input → AppState
+    // Selected DOM Input → AppState (F-02 Validated Boundary)
     // ----------------------------------
     AppState.filters.category =
-        categoryInput?.value || "";
+        normalizeFilterValue("category", categoryInput?.value);
 
     AppState.filters.department =
-        departmentInput?.value || "";
+        normalizeFilterValue("department", departmentInput?.value);
 
     AppState.filters.qualification =
-        qualificationInput?.value || "";
+        normalizeFilterValue("qualification", qualificationInput?.value);
 
     AppState.filters.state =
-        stateInput?.value || "";
+        normalizeFilterValue("state", stateInput?.value);
 
     AppState.filters.jobType =
-        jobTypeInput?.value || "";
+        normalizeFilterValue("jobType", jobTypeInput?.value);
 
     AppState.filters.salary =
-        salaryInput?.value || "";
+        normalizeFilterValue("salary", salaryInput?.value);
 
     AppState.filters.lastDate =
-        lastDateInput?.value || "";
+        normalizeFilterValue("lastDate", lastDateInput?.value);
 
 
-    AppState.sortBy = sortJobs?.value || "latest";
+    AppState.sortBy = normalizeSortValue(sortJobs?.value);
     AppState.currentPage = 1;
 
 
@@ -1687,12 +1738,23 @@ function resetAllFilters(mode = "all") {
 // ======================================
     
 function getPaginatedItems(items, page, perPage) {
-    const start = (page - 1) * perPage;
-    const end = start + perPage;
+    if (!Array.isArray(items) || items.length === 0) return [];
+
+    const safePerPage =
+        Number.isInteger(perPage) && perPage >= 1 ? perPage : CARDS_PER_PAGE;
+
+    const totalPages = Math.max(1, Math.ceil(items.length / safePerPage));
+
+    const safePage = Number.isInteger(page)
+        ? Math.min(Math.max(1, page), totalPages)
+        : 1;
+
+    const start = (safePage - 1) * safePerPage;
+    const end = start + safePerPage;
 
     return items.slice(start, end);
-}  
-     
+}
+
     
   
 function displayPaginatedJobs() {
@@ -1705,13 +1767,16 @@ function displayPaginatedJobs() {
         Math.ceil(jobs.length / CARDS_PER_PAGE)
     );
 
-    if (AppState.currentPage < 1) {
-        AppState.currentPage = 1;
+       const rawPage = AppState.currentPage;
+    const clampedPage = Number.isInteger(rawPage)
+        ? Math.min(Math.max(1, rawPage), totalPages)
+        : 1;
+
+    if (clampedPage !== rawPage) {
+        AppState.currentPage = clampedPage;
+        saveAppState();
     }
 
-    if (AppState.currentPage > totalPages) {
-        AppState.currentPage = totalPages;
-    }
 
     jobList.innerHTML = "";
 
@@ -1721,20 +1786,41 @@ function displayPaginatedJobs() {
         CARDS_PER_PAGE
     );
 
-    paginatedItems.forEach(job => {
-    const cardElement = renderJobCard(job);
-    jobList.appendChild(cardElement);
-});
+        try {
+        const fragment = document.createDocumentFragment();
+        let renderedCount = 0;
 
-// 🔖 Bookmark Buttons
-setupBookmarkButtons();
-updateBookmarkIcons();
+        paginatedItems.forEach(job => {
+            try {
+                const cardElement = renderJobCard(job);
+                if (cardElement instanceof HTMLElement) {
+                    fragment.appendChild(cardElement);
+                    renderedCount++;
+                }
+            } catch (cardErr) {
+                console.warn("[Learn2Exam] Skipped malformed job card:", job?.id, cardErr);
+            }
+        });
 
-// 📤 Share Buttons
-setupShareButtons();
+        if (paginatedItems.length > 0 && renderedCount === 0) {
+            throw new Error("All job cards on current page failed to render");
+        }
 
-// Pagination Update
-renderPagination(jobs.length);
+        jobList.appendChild(fragment);
+
+        // 🔖 Bookmark Buttons
+        updateBookmarkIcons();
+
+        // Pagination Update
+        renderPagination(jobs.length);
+    } catch (renderErr) {
+        console.error("[Learn2Exam] Job List Render Failure:", renderErr);
+        showUserFacingErrorUI({
+            title: "Unable to Display Jobs",
+            message: "Something went wrong while displaying the job listings. Please reload the page."
+        });
+    }
+
 
 }
      
@@ -1760,28 +1846,58 @@ function renderPagination(totalItems) {
         (AppState.currentPage >= totalPages);
 }
 
-    if(pageNumbersContainer) {
+        if (pageNumbersContainer) {
         pageNumbersContainer.innerHTML = "";
-        
+
+        const current = AppState.currentPage;
+        const delta = 1; // Current page के दोनों तरफ 1-1 पड़ोसी पेज दिखाएँ
+        const pagesToRender = [];
+
         for (let i = 1; i <= totalPages; i++) {
+            if (
+                i === 1 ||
+                i === totalPages ||
+                (i >= current - delta && i <= current + delta)
+            ) {
+                pagesToRender.push(i);
+            }
+        }
+
+        const fragment = document.createDocumentFragment();
+        let previousPage = null;
+
+        pagesToRender.forEach(pageNum => {
+            if (previousPage !== null && pageNum - previousPage > 1) {
+                const ellipsis = document.createElement("span");
+                ellipsis.textContent = "...";
+                ellipsis.className = "px-2 text-slate-400 select-none";
+                fragment.appendChild(ellipsis);
+            }
+
             const pageBtn = document.createElement("button");
-            pageBtn.textContent = i;
+            pageBtn.type = "button";
+            pageBtn.textContent = pageNum;
             pageBtn.className = `h-10 w-10 rounded-xl border text-sm font-medium transition ${
-                i === AppState.currentPage
+                pageNum === current
                     ? "bg-blue-600 border-blue-600 text-white"
                     : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"
             }`;
-            
+
             pageBtn.addEventListener("click", () => {
-                AppState.currentPage = i;
-              saveAppState();
+                if (AppState.currentPage === pageNum) return;
+                AppState.currentPage = pageNum;
+                saveAppState();
                 displayPaginatedJobs();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                window.scrollTo({ top: 0, behavior: "smooth" });
             });
-            
-            pageNumbersContainer.appendChild(pageBtn);
-        }
+
+            fragment.appendChild(pageBtn);
+            previousPage = pageNum;
+        });
+
+        pageNumbersContainer.appendChild(fragment);
     }
+
 }
   
   
@@ -1822,41 +1938,76 @@ function goToNextPage() {
   
   
     //8. 🔖 Bookmark
+function saveBookmarks() {
+    return StorageManager.save(BOOKMARKS_STORAGE_KEY, bookmarkedJobs);
+}
+
 function loadBookmarks() {
-    const savedBookmarks = localStorage.getItem("bookmarks"); // bookmarks.html से मैच की गई की
-    if (savedBookmarks) {
-        try {
-            bookmarkedJobs = JSON.parse(savedBookmarks);
-        } catch (error) {
-            bookmarkedJobs = [];
-            console.error("Bookmark Load Error", error);
+    const parsed = StorageManager.load(BOOKMARKS_STORAGE_KEY, []);
+
+    // F-23 — Array Shape & Element Type Validation
+    if (!Array.isArray(parsed)) {
+        bookmarkedJobs = [];
+        saveBookmarks();
+        return;
+    }
+
+    const normalizedIds = Array.from(
+        new Set(
+            parsed
+                .filter(id => typeof id === "string" || typeof id === "number")
+                .map(id => String(id).trim())
+                .filter(Boolean)
+        )
+    );
+
+    // F-24 — Prune Stale Bookmark IDs Against Active `allJobs`
+    if (Array.isArray(allJobs) && allJobs.length > 0) {
+        const validJobIds = new Set(allJobs.map(job => String(job.id)));
+        const activeBookmarks = normalizedIds.filter(id => validJobIds.has(id));
+
+        bookmarkedJobs = activeBookmarks;
+
+        if (activeBookmarks.length !== parsed.length) {
+            saveBookmarks();
         }
     } else {
-        bookmarkedJobs = [];
+        bookmarkedJobs = normalizedIds;
     }
 }
+
 function toggleBookmark(jobId) {
-    const index = bookmarkedJobs.indexOf(jobId);
+    if (jobId === undefined || jobId === null) return;
+    const normalizedId = String(jobId).trim();
+    if (!normalizedId) return;
+
+    // Ensure `bookmarkedJobs` is always a valid array before mutation
+    if (!Array.isArray(bookmarkedJobs)) {
+        bookmarkedJobs = [];
+    }
+
+    const index = bookmarkedJobs.indexOf(normalizedId);
     if (index === -1) {
-        bookmarkedJobs.push(jobId);
+        bookmarkedJobs.push(normalizedId);
     } else {
         bookmarkedJobs.splice(index, 1);
     }
 
-    // Save to Shared LocalStorage
-    localStorage.setItem("bookmarks", JSON.stringify(bookmarkedJobs));
+    // F-22 — Safe Storage Persistence via StorageManager
+    saveBookmarks();
 
     // UI Updates
     updateBookmarkIcons();
 }
-  
+
   
 function updateBookmarkIcons() {
     const bookmarkButtons = document.querySelectorAll(".bookmarkBtn");
 
     bookmarkButtons.forEach((button) => {
-        const jobId = button.dataset.jobId;
+        const jobId = String(button.dataset.jobId || "").trim();
         if (!jobId) return;
+   
 
         const icon = button.querySelector("i");
         if (!icon) return;
@@ -1872,92 +2023,15 @@ function updateBookmarkIcons() {
         }
     });
 }
-function setupBookmarkButtons() {
-    const bookmarkButtons = document.querySelectorAll(".bookmarkBtn");
 
-    bookmarkButtons.forEach((button) => {
-        if (button.dataset.bookmarkReady === "true") {
-            return;
-        }
-
-        button.dataset.bookmarkReady = "true";
-
-        button.addEventListener("click", () => {
-            const jobId = button.dataset.jobId;
-            if (!jobId) return;
-
-            toggleBookmark(jobId);
-        });
-    });
-}
-  
-  
   
     
   
     
   
   
-  //9. 📤 Share
-function setupShareButtons() {
-
-    const shareButtons =
-        document.querySelectorAll(".shareBtn");
-
-    shareButtons.forEach((button) => {
-
-        if (button.dataset.shareReady === "true") {
-            return;
-        }
-
-        button.dataset.shareReady = "true";
-
-        button.addEventListener("click", () => {
-
-            const jobId = button.dataset.jobId;
-            if (!jobId) return;
-
-            currentShareData = generateShareData(jobId);
-          if (!currentShareData) return;
-
-          
-          
-          if (navigator.share) {
-
-    navigator.share({
-        title: currentShareData.title,
-        text: currentShareData.shareText,
-        url: currentShareData.jobUrl
-    }).catch((error) => {
-
-        if (error.name === "AbortError") {
-            return;
-        }
-
-        console.warn(
-            "Native Share Failed:",
-            error
-        );
-
-    });
-
-    return;
-
-} else {
-
-    if (shareMenu) {
-        shareMenu.classList.remove("hidden");
-    }
-
-}
-
-        });
-
-    });
-
-}
  
-     
+
      
 function generateShareData(jobId) {
 
@@ -1991,724 +2065,487 @@ ${jobUrl}`;
    
     
   
-    
-  
-    
-    
-    
 // ======================================
-// THEME EVENTS
+// 22. CENTRALIZED EVENT & LIFECYCLE ARCHITECTURE (F-29, F-30 HARDENED)
 // ======================================
+// Architecture Ownership:
+// 1. Every global event (window / document) has a single, explicit owner.
+// 2. `appEventController` provides deterministic cleanup (`destroyAppEvents()`).
+// 3. `eventsInitialized` guard prevents duplicate listener registration.
 
-if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-        if (html.classList.contains("dark")) {
-            enableLightMode();
-        } else {
-            enableDarkMode();
+let appEventController = null;
+let eventsInitialized = false;
+let lastViewportWidth = window.innerWidth;
+let scrollRafId = null;
+
+function syncInitialHeaderSearchUI() {
+    if (isMobileSearch()) {
+        if (headerSearchWrapper) headerSearchWrapper.classList.add("hidden");
+        if (headerSearchClose) headerSearchClose.classList.add("hidden");
+    } else {
+        if (headerSearchWrapper) {
+            headerSearchWrapper.classList.remove("hidden");
+            headerSearchWrapper.classList.add("md:block");
         }
-    });
-}
-
-// loadTheme();
-    
-// ======================================
-// MOBILE MENU EVENTS
-// ======================================
-
-if (menuBtn) {
-    menuBtn.addEventListener("click", openMenu);
-}
-
-if (closeMenu) {
-    closeMenu.addEventListener("click", closeMobileMenu);
-}
-
-if (menuOverlay) {
-    menuOverlay.addEventListener("click", closeMobileMenu);
-}
-
-document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-        closeMobileMenu();
     }
-});
-
-window.addEventListener("resize", () => {
-    if (window.innerWidth >= 1024) {
-        closeMobileMenu();
-    }
-});
-    
-    
-    // Global Event Triggers Sync
-
-  
-  
-// ======================================
-// HEADER + HERO SEARCH EVENTS
-// E4-1 — PRODUCTION SEARCH EVENT FLOW
-// ======================================
-
-// --------------------------------------
-// Hero / Main Search Input
-// --------------------------------------
-if (jobSearch) {
-
-    jobSearch.addEventListener("input", () => {
-
-        handleSearchInput("job");
-
-    });
-
 }
 
-
 // --------------------------------------
-// Header Search Input
-// DOM → AppState → Debounced Search
+// Unified Global Handlers (Single Ownership)
 // --------------------------------------
-if (headerSearch) {
-
-    headerSearch.addEventListener("input", () => {
-
-        handleSearchInput("header");
-
-    });
-
-}
-
-
-// --------------------------------------
-// Header Search — Enter
-// Single Execution Only
-// --------------------------------------
-if (headerSearch) {
-
-    headerSearch.addEventListener("keydown", (e) => {
-
-
-        if (e.key !== "Enter") return;
-
-        e.preventDefault();
-
-        // Cancel pending debounced search
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
-
-        // Ensure Header DOM value is authoritative
-        // before immediate search execution.
-        handleSearchInput("header");
-
-        // handleSearchInput() schedules debounce.
-        // Cancel it and execute exactly once now.
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
-
-        applySearchFilters();
-
-        // Persist latest AppState
-        saveAppState();
-
-    });
-
-}
-
-
-// --------------------------------------
-// Header Search Button
-// --------------------------------------
-if (headerSearchBtn) {
-
-    headerSearchBtn.addEventListener("click", (e) => {
-
-        if (isMobileSearch()) {
-
-            // Prevent document-level
-            // outside-click handler
-            e.stopPropagation();
-
-            openHeaderSearch();
-
-            return;
-        }
-
-        // Desktop
-        if (headerSearch) {
-            headerSearch.focus();
-        }
-
-        applySearchFilters();
-
-    });
-
-}
-
-
-// --------------------------------------
-// Header Search — X Button
-// --------------------------------------
-if (headerSearchClose) {
-
-    headerSearchClose.addEventListener("click", (e) => {
-
-        e.stopPropagation();
-
-        hideHeaderSearchUI();
-
-        clearSearch();
-
-    });
-
-}
-
-
-// --------------------------------------
-// Header Search — ESC
-// UI Hide ONLY
-// --------------------------------------
-document.addEventListener("keydown", (e) => {
-
+function handleGlobalKeydown(e) {
     if (e.key !== "Escape") return;
 
-    if (!isMobileSearch()) return;
+    closeMobileMenu();
+    hideFilterDrawer();
+
+    if (shareMenu && !shareMenu.classList.contains("hidden")) {
+        shareMenu.classList.add("hidden");
+    }
 
     if (
+        isMobileSearch() &&
         headerSearchWrapper &&
         !headerSearchWrapper.classList.contains("hidden")
     ) {
-
         hideHeaderSearchUI();
-
     }
+}
 
-});
-
-
-// --------------------------------------
-// Header Search — Outside Click
-// UI Hide ONLY
-// --------------------------------------
-document.addEventListener("click", (e) => {
-
-    if (!isMobileSearch()) return;
-
+function handleGlobalClick(e) {
+    // 1. Mobile Header Search Outside-Click Guard
     if (
-        !headerSearchWrapper ||
-        headerSearchWrapper.classList.contains("hidden")
+        isMobileSearch() &&
+        headerSearchWrapper &&
+        !headerSearchWrapper.classList.contains("hidden")
     ) {
-        return;
+        const insideSearch = headerSearchWrapper.contains(e.target);
+        const clickSearchBtn = headerSearchBtn && headerSearchBtn.contains(e.target);
+        if (!insideSearch && !clickSearchBtn) {
+            hideHeaderSearchUI();
+        }
     }
 
-    const insideSearch =
-        headerSearchWrapper.contains(e.target);
-
-    const clickButton =
-        headerSearchBtn &&
-        headerSearchBtn.contains(e.target);
-
-    // Search UI या Search Button के अंदर
-    // click हुआ तो outside click नहीं है.
-    if (insideSearch || clickButton) {
-        return;
+    // 2. Share Menu Outside-Click Guard
+    if (
+        shareMenu &&
+        !shareMenu.classList.contains("hidden") &&
+        !shareMenu.contains(e.target) &&
+        !e.target.closest(".shareBtn")
+    ) {
+        shareMenu.classList.add("hidden");
     }
+}
 
-    // Outside Click
-    // केवल UI hide होगा.
-    hideHeaderSearchUI();
-
-});  
-    
-    
-    
-    
-    
-    
-    
-    
-   
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-     
-    
-    
-     
-// ======================================
-// HEADER SEARCH — RESIZE SAFETY
-// ======================================
-
-let lastViewportWidth = window.innerWidth;
-
-window.addEventListener("resize", () => {
-
+function handleGlobalResize() {
     const currentWidth = window.innerWidth;
 
-    // Width नहीं बदली:
-    // mobile keyboard / height-only resize
-    // को ignore करो.
-    if (currentWidth === lastViewportWidth) {
-        return;
-    }
-
+    // Ignore height-only resize (e.g., mobile virtual keyboard open/close)
+    if (currentWidth === lastViewportWidth) return;
     lastViewportWidth = currentWidth;
 
-    // ----------------------------------
-    // Desktop
-    // ----------------------------------
-    if (currentWidth >= 768) {
+    if (currentWidth >= 1024) {
+        closeMobileMenu();
+        hideFilterDrawer();
+    }
 
+    if (currentWidth >= 768) {
         if (headerSearchWrapper) {
             headerSearchWrapper.classList.remove("hidden");
             headerSearchWrapper.classList.add("md:flex");
         }
-
-        if (headerSearchBtn) {
-            headerSearchBtn.classList.remove("hidden");
+        if (headerSearchBtn) headerSearchBtn.classList.remove("hidden");
+        if (headerSearchClose) headerSearchClose.classList.add("hidden");
+    } else {
+        if (headerSearchWrapper) {
+            headerSearchWrapper.classList.add("hidden");
+            headerSearchWrapper.classList.remove("md:flex");
         }
+        if (headerSearchBtn) headerSearchBtn.classList.remove("hidden");
+        if (headerSearchClose) headerSearchClose.classList.add("hidden");
+    }
+}
+function handleGlobalScroll() {
+    if (!scrollProgress || scrollRafId !== null) return;
 
-        if (headerSearchClose) {
-            headerSearchClose.classList.add("hidden");
-        }
+    scrollRafId = window.requestAnimationFrame(() => {
+        const totalHeight =
+            document.documentElement.scrollHeight - window.innerHeight;
+        const progress =
+            totalHeight > 0 ? (window.scrollY / totalHeight) * 100 : 0;
 
-        return;
+        scrollProgress.style.width = progress + "%";
+        scrollRafId = null;
+    });
+}
+
+// --------------------------------------
+// Lifecycle Cleanup & Safe Binding
+// --------------------------------------
+function destroyAppEvents() {
+    if (scrollRafId !== null) {
+        window.cancelAnimationFrame(scrollRafId);
+        scrollRafId = null;
+    }
+    if (appEventController) {
+        appEventController.abort();
+        appEventController = null;
+    }
+    eventsInitialized = false;
+}
+
+
+
+function setupAppEvents() {
+    if (eventsInitialized) return;
+    eventsInitialized = true;
+
+    appEventController = new AbortController();
+    const { signal } = appEventController;
+
+    // 1. Global Document & Window Listeners (Single Ownership)
+    document.addEventListener("keydown", handleGlobalKeydown, { signal });
+    document.addEventListener("click", handleGlobalClick, { signal });
+    window.addEventListener("resize", handleGlobalResize, { passive: true, signal });
+    window.addEventListener("scroll", handleGlobalScroll, { passive: true, signal });
+
+    // 2. Theme Toggle
+    if (themeBtn) {
+        themeBtn.addEventListener("click", () => {
+            if (html.classList.contains("dark")) {
+                applyTheme("light");
+            } else {
+                applyTheme("dark");
+            }
+        }, { signal });
     }
 
-    // ----------------------------------
-    // Mobile
-    // ----------------------------------
-    if (headerSearchWrapper) {
-        headerSearchWrapper.classList.add("hidden");
-        headerSearchWrapper.classList.remove("md:flex");
+    // 3. Mobile Menu & Filter Drawer Controls
+    if (menuBtn) menuBtn.addEventListener("click", openMenu, { signal });
+    if (closeMenu) closeMenu.addEventListener("click", closeMobileMenu, { signal });
+    if (menuOverlay) menuOverlay.addEventListener("click", closeMobileMenu, { signal });
+
+    if (openFilterDrawer) openFilterDrawer.addEventListener("click", showFilterDrawer, { signal });
+    if (closeFilterDrawer) closeFilterDrawer.addEventListener("click", hideFilterDrawer, { signal });
+    if (filterOverlay) filterOverlay.addEventListener("click", hideFilterDrawer, { signal });
+
+    // 4. Search Inputs & Actions
+    if (jobSearch) {
+        jobSearch.addEventListener("input", () => handleSearchInput("job"), { signal });
+    }
+
+    const executeImmediateHeaderSearch = () => {
+        handleSearchInput("header");
+        clearTimeout(debounceTimer);
+        debounceTimer = null;
+        applySearchFilters();
+        saveAppState();
+    };
+
+    if (headerSearch) {
+        headerSearch.addEventListener("input", () => handleSearchInput("header"), { signal });
+        headerSearch.addEventListener("keydown", (e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            executeImmediateHeaderSearch();
+        }, { signal });
     }
 
     if (headerSearchBtn) {
-        headerSearchBtn.classList.remove("hidden");
+        headerSearchBtn.addEventListener("click", (e) => {
+            if (isMobileSearch()) {
+                e.stopPropagation();
+                openHeaderSearch();
+                return;
+            }
+            if (headerSearch) headerSearch.focus();
+            executeImmediateHeaderSearch();
+        }, { signal });
     }
 
     if (headerSearchClose) {
-        headerSearchClose.classList.add("hidden");
+        headerSearchClose.addEventListener("click", (e) => {
+            e.stopPropagation();
+            hideHeaderSearchUI();
+            clearSearch();
+        }, { signal });
     }
 
-}); 
-       
-       
- 
-       
-       
-       
-       
-       
-// ======================================
-// INITIAL HEADER SEARCH UI
-// ======================================
+    if (heroSearchBtn) {
+        heroSearchBtn.addEventListener("click", (e) => {
+            e.preventDefault();
+                        AppState.filters.heroCategory = normalizeFilterValue("heroCategory", heroCategory?.value);
+            AppState.filters.heroState = normalizeFilterValue("heroState", heroState?.value);
 
-if (isMobileSearch()) {
-
-    if (headerSearchWrapper) {
-        headerSearchWrapper.classList.add("hidden");
+            AppState.currentPage = 1;
+            saveAppState();
+            syncStateToInputs();
+            applySearchFilters();
+        }, { signal });
     }
 
-    if (headerSearchClose) {
-        headerSearchClose.classList.add("hidden");
+    // 5. Desktop, Mobile & Empty-State Filters
+    if (applyFilters) {
+        applyFilters.addEventListener("click", (e) => {
+            e.preventDefault();
+            updateAppStateFromFilters("desktop");
+            syncStateToInputs();
+            applySearchFilters();
+        }, { signal });
     }
 
-} else {
-
-    if (headerSearchWrapper) {
-        headerSearchWrapper.classList.remove("hidden");
-        headerSearchWrapper.classList.add("md:block");
+    if (mobileApplyFilters) {
+        mobileApplyFilters.addEventListener("click", (e) => {
+            e.preventDefault();
+            updateAppStateFromFilters("mobile");
+            syncStateToInputs();
+            applySearchFilters();
+            hideFilterDrawer();
+        }, { signal });
     }
 
-}
-       
-       
-       
+    if (resetFilters) {
+        resetFilters.addEventListener("click", () => resetAllFilters("desktop"), { signal });
+    }
+
+    if (mobileResetFilters) {
+        mobileResetFilters.addEventListener("click", () => resetAllFilters("mobile"), { signal });
+    }
+
+    if (emptyResetBtn) {
+        emptyResetBtn.addEventListener("click", () => resetAllFilters("all"), { signal });
+    }
+
+    // 6. Sort & Pagination
+    if (sortJobs) {
+        sortJobs.addEventListener("change", () => {
+            AppState.sortBy = normalizeSortValue(sortJobs.value);
+            AppState.currentPage = 1;
+            saveAppState();
+            applySearchFilters();
+        }, { signal });
+    }
+
+    if (prevPageBtn) prevPageBtn.addEventListener("click", goToPreviousPage, { signal });
+    if (nextPageBtn) nextPageBtn.addEventListener("click", goToNextPage, { signal });
+
+    // 7. Share Menu Controls
+    if (shareWhatsapp) {
+        shareWhatsapp.addEventListener("click", () => {
+            if (!currentShareData) return;
+            window.open("https://wa.me/?text=" + encodeURIComponent(currentShareData.shareText), "_blank", "noopener,noreferrer");
+        }, { signal });
+    }
+
+    if (shareTelegram) {
+        shareTelegram.addEventListener("click", () => {
+            if (!currentShareData) return;
+            const telegramUrl =
+                "https://t.me/share/url?url=" +
+                encodeURIComponent(currentShareData.jobUrl) +
+                "&text=" +
+                encodeURIComponent(currentShareData.shareText);
+            window.open(telegramUrl, "_blank", "noopener,noreferrer");
+        }, { signal });
+    }
+
+    if (shareTwitter) {
+        shareTwitter.addEventListener("click", () => {
+            if (!currentShareData) return;
+            const twitterUrl =
+                "https://x.com/intent/post?text=" +
+                encodeURIComponent(currentShareData.shareText) +
+                "&url=" +
+                encodeURIComponent(currentShareData.jobUrl);
+            window.open(twitterUrl, "_blank", "noopener,noreferrer");
+        }, { signal });
+    }
+
+    if (shareCopy) {
+        shareCopy.addEventListener("click", async () => {
+            if (!currentShareData) return;
+            const jobUrl = currentShareData.jobUrl;
+            if (navigator.clipboard) {
+                try {
+                    await navigator.clipboard.writeText(jobUrl);
+                    alert("✅ Link Copied!");
+                } catch (error) {
+                    console.warn("[Learn2Exam] Copy Failed:", error);
+                    prompt("Copy this Link:", jobUrl);
+                }
+            } else {
+                prompt("Copy this Link:", jobUrl);
+            }
+        }, { signal });
+    }
+
+    if (shareMenuClose) {
+        shareMenuClose.addEventListener("click", () => shareMenu?.classList.add("hidden"), { signal });
+    }
+
+    if (shareMenuOverlay) {
+        shareMenuOverlay.addEventListener("click", () => shareMenu?.classList.add("hidden"), { signal });
+    }
     
-// ======================================
-// DESKTOP APPLY FILTERS
-// ======================================
-
-if (applyFilters) {
-
-    applyFilters.addEventListener("click", (e) => {
-
-        e.preventDefault();
-
-        // Desktop DOM → AppState
-        updateAppStateFromFilters("desktop");
-syncStateToInputs();
-        // AppState → Filter Engine
-        applySearchFilters();
-
-    });
-
-}
-
-
-     
-if (resetFilters) {
-    resetFilters.addEventListener("click", () => {
-        resetAllFilters("desktop");
-    });
-}
-     
-// ======================================
-// MOBILE APPLY FILTERS
-// ======================================
-
-if (mobileApplyFilters) {
-
-    mobileApplyFilters.addEventListener("click", (e) => {
-
-        e.preventDefault();
-
-        // Mobile DOM → AppState
-        updateAppStateFromFilters("mobile");
-syncStateToInputs();
-        // AppState → Filter Engine
-        applySearchFilters();
-
-        // Close drawer
-        hideFilterDrawer();
-
-    });
-
-}  
-     
-if (prevPageBtn) {
-    prevPageBtn.addEventListener("click", goToPreviousPage);
-}
-if (nextPageBtn) {
-    nextPageBtn.addEventListener("click", goToNextPage);
-}
-  
-     
-     
-     
-     
-     
-     
-     
-     
     
-     if (mobileResetFilters) {
-    mobileResetFilters.addEventListener("click", () => {
-        resetAllFilters("mobile");
-    });
-}
-     
-if (emptyResetBtn) {
-    emptyResetBtn.addEventListener("click", () => {
-        resetAllFilters("all");
-    });
-}
+    // 1B. Persistence Lifecycle Flush Listeners (F-30 Owned)
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") flushAppState();
+    }, { signal });
+    window.addEventListener("pagehide", flushAppState, { signal });
+    window.addEventListener("beforeunload", flushAppState, { signal });
+
+    // 1C. System Theme Change Listener (F-27 + F-30 Owned)
+    if (typeof window.matchMedia === "function") {
+        const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        const handleSystemThemeChange = (e) => {
+            if (getStoredTheme() === null) {
+                applyTheme(e.matches ? "dark" : "light", { persist: false });
+            }
+        };
+        if (typeof systemDarkQuery.addEventListener === "function") {
+            systemDarkQuery.addEventListener("change", handleSystemThemeChange, { signal });
+        }
+    }
+
   
-     
-     
-     
-     
-     
-     
-     if (sortJobs) {
-    sortJobs.addEventListener("change", () => {
-
-        // DOM → AppState
-        AppState.sortBy =
-            sortJobs.value || "latest";
-
-        // Reset pagination
-        AppState.currentPage = 1;
-
-        // Save Central State
-        saveAppState();
-
-        // Apply Central State
-        applySearchFilters();
-    });
-}
-     
-     
-     
-     // ======================================
-// HERO SEARCH BUTTON
-// ======================================
-if (heroSearchBtn) {
-
-    heroSearchBtn.addEventListener("click", (e) => {
-
-        e.preventDefault();
-
-        // ----------------------------------
-        // Hero Filters → AppState
-        // ----------------------------------
-        AppState.filters.heroCategory =
-            heroCategory?.value || "";
-
-        AppState.filters.heroState =
-            heroState?.value || "";
-
-        // ----------------------------------
-        // Search Action → First Page
-        // ----------------------------------
-        AppState.currentPage = 1;
-
-        // ----------------------------------
-        // Persist Central State
-        // ----------------------------------
-        saveAppState();
-
-        // ----------------------------------
-        // AppState → DOM
-        // ----------------------------------
-        syncStateToInputs();
-
-        // ----------------------------------
-        // Central Search Pipeline
-        // ----------------------------------
-        applySearchFilters();
-
-    });
-
-}
-     
-     
-     
-     
-     
-     
-if (shareWhatsapp) {
-
-    shareWhatsapp.addEventListener("click", () => {
-
-        if (!currentShareData) return;
-
-        const whatsappUrl =
-            "https://wa.me/?text=" +
-            encodeURIComponent(
-                currentShareData.shareText
-            );
-
-        window.open(
-            whatsappUrl,
-            "_blank"
-        );
-
-    });
-
-}
-     
-if (shareTelegram) {
-
-    shareTelegram.addEventListener("click", () => {
-
-        if (!currentShareData) return;
-
-        const telegramUrl =
-            "https://t.me/share/url?url=" +
-            encodeURIComponent(
-                currentShareData.jobUrl
-            ) +
-            "&text=" +
-            encodeURIComponent(
-                currentShareData.shareText
-            );
-
-        window.open(
-            telegramUrl,
-            "_blank"
-        );
-
-    });
-
-}
-if (shareTwitter) {
-
-    shareTwitter.addEventListener("click", () => {
-
-        if (!currentShareData) return;
-
-        const twitterUrl =
-            "https://x.com/intent/post?text=" +
-            encodeURIComponent(
-                currentShareData.shareText
-            ) +
-            "&url=" +
-            encodeURIComponent(
-                currentShareData.jobUrl
-            );
-
-        window.open(
-            twitterUrl,
-            "_blank"
-        );
-
-    });
-
-}
-if (shareCopy) {
-
-    shareCopy.addEventListener("click", async () => {
-
-        if (!currentShareData) return;
-
-        const jobUrl = currentShareData.jobUrl;
-
-        if (navigator.clipboard) {
-
-            try {
-
-                await navigator.clipboard.writeText(
-                    jobUrl
-                );
-
-                alert("✅ Link Copied!");
-
-            } catch (error) {
-
-                console.warn(
-                    "Copy Failed:",
-                    error
-                );
-
-                prompt(
-                    "Copy this Link:",
-                    jobUrl
-                );
-
+  
+    // 8. Delegated Dynamic Job Card Actions (Bookmark & Share — F-30 Owned)
+    if (jobList) {
+        jobList.addEventListener("click", (e) => {
+            const bookmarkBtn = e.target.closest(".bookmarkBtn");
+            if (bookmarkBtn) {
+                const jobId = bookmarkBtn.dataset.jobId;
+                if (jobId) toggleBookmark(jobId);
+                return;
             }
 
-        } else {
+            const shareBtn = e.target.closest(".shareBtn");
+            if (shareBtn) {
+                const jobId = shareBtn.dataset.jobId;
+                if (!jobId) return;
 
-            prompt(
-                "Copy this Link:",
-                jobUrl
-            );
+                currentShareData = generateShareData(jobId);
+                if (!currentShareData) return;
 
-        }
-
-    });
-
-} 
-if (shareMenuClose) {
-
-    shareMenuClose.addEventListener("click", () => {
-
-        shareMenu.classList.add("hidden");
-
-    });
-
-}
-if (shareMenuOverlay) {
-
-    shareMenuOverlay.addEventListener("click", () => {
-
-        shareMenu.classList.add("hidden");
-
-    });
-
-}
-document.addEventListener("click", (event) => {
-
-    if (
-        shareMenu &&
-        !shareMenu.classList.contains("hidden") &&
-        !shareMenu.contains(event.target) &&
-        !event.target.closest(".shareBtn")
-    ) {
-
-        shareMenu.classList.add("hidden");
-
+                if (navigator.share) {
+                    navigator.share({
+                        title: currentShareData.title,
+                        text: currentShareData.shareText,
+                        url: currentShareData.jobUrl
+                    }).catch((error) => {
+                        if (error.name !== "AbortError") {
+                            console.warn("[Learn2Exam] Native Share Failed:", error);
+                        }
+                    });
+                } else if (shareMenu) {
+                    shareMenu.classList.remove("hidden");
+                }
+            }
+        }, { signal }
+        
+        
+        );
     }
+    window.addEventListener("error", handleGlobalRuntimeError, { signal });
+    window.addEventListener("unhandledrejection", handleGlobalUnhandledRejection, { signal });
 
-});
-window.addEventListener("scroll", () => {
-    if (scrollProgress) {
-    const totalHeight =
-        document.documentElement.scrollHeight -
-        window.innerHeight;
-
-    const progress =
-        totalHeight > 0
-            ? (window.scrollY / totalHeight) * 100
-            : 0;
-
-    scrollProgress.style.width = progress + "%";
-}
-});
-
-     
-     
+  
     
-    // ======================================
-// FILTER DRAWER EVENTS
+}
+
+
 // ======================================
+// 23. GLOBAL UNEXPECTED-ERROR BOUNDARY (F-31 HARDENED)
+// ======================================
+let hasShownFatalErrorUI = false;
 
-if (openFilterDrawer) {
-    openFilterDrawer.addEventListener(
-        "click",
-        showFilterDrawer
-    );
-}
-
-if (closeFilterDrawer) {
-    closeFilterDrawer.addEventListener(
-        "click",
-        hideFilterDrawer
-    );
-}
-
-if (filterOverlay) {
-    filterOverlay.addEventListener(
-        "click",
-        hideFilterDrawer
-    );
-}
-
-document.addEventListener("keydown", (e) => {
-
-    if (e.key === "Escape") {
-        hideFilterDrawer();
+function showUserFacingErrorUI({
+    title = "Something Went Wrong",
+    message = "An unexpected error occurred while running the page. Please reload to continue."
+} = {}) {
+    if (jobList) {
+        jobList.innerHTML = "";
     }
 
-});
-
-window.addEventListener("resize", () => {
-
-    if (window.innerWidth >= 1024) {
-        hideFilterDrawer();
+    if (paginationContainer) {
+        paginationContainer.classList.add("hidden");
     }
 
-});
-    
-    
-     
-     
+    if (emptyState) {
+        emptyState.classList.remove("hidden");
+        emptyState.innerHTML = "";
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "text-center py-10";
+        wrapper.setAttribute("role", "alert");
+
+        const icon = document.createElement("i");
+        icon.className = "fa-solid fa-triangle-exclamation text-4xl text-red-500 mb-4";
+
+        const heading = document.createElement("h2");
+        heading.className = "text-xl font-bold text-slate-800 dark:text-white";
+        heading.textContent = String(title);
+
+        const desc = document.createElement("p");
+        desc.className = "mt-2 text-slate-500 dark:text-slate-400";
+        desc.textContent = String(message);
+
+        const reloadBtn = document.createElement("button");
+        reloadBtn.type = "button";
+        reloadBtn.className = "mt-5 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition";
+        reloadBtn.textContent = "Reload Page";
+        reloadBtn.addEventListener("click", () => window.location.reload());
+
+        wrapper.append(icon, heading, desc, reloadBtn);
+        emptyState.appendChild(wrapper);
+    }
+}
+
+
+
+function handleGlobalRuntimeError(event) {
+    console.error("[Learn2Exam] Global Runtime Error Captured:", event?.error || event?.message);
+
+    // Show user-facing recovery UI only if main job list is empty/broken
+    if (!hasShownFatalErrorUI && (!jobList || jobList.children.length === 0)) {
+        hasShownFatalErrorUI = true;
+        showUserFacingErrorUI({
+            title: "Unexpected Application Error",
+            message: "We encountered a technical issue loading the job board. Please reload the page."
+        });
+    }
+}
+
+function handleGlobalUnhandledRejection(event) {
+    console.error("[Learn2Exam] Unhandled Promise Rejection Captured:", event?.reason);
+
+    if (!hasShownFatalErrorUI && (!jobList || jobList.children.length === 0)) {
+        hasShownFatalErrorUI = true;
+        showUserFacingErrorUI({
+            title: "Data Processing Interrupted",
+            message: "An unexpected background error occurred. Please reload the page to try again."
+        });
+    }
+}
+
+
+
+
+
+function bootstrapStaticUIAndEvents() {
+    syncInitialHeaderSearchUI();
+    setupAppEvents();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrapStaticUIAndEvents, { once: true });
+} else {
+    bootstrapStaticUIAndEvents();
+}
+
+
+
      
      
     
