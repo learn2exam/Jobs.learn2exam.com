@@ -1134,19 +1134,18 @@ function handleSearchInput(source) {
     const input = source === "header" ? headerSearch : jobSearch;
     if (!input) return;
 
-    const rawValue = input.value;
-
-    // DOM → AppState (Normalized for search engine)
-    AppState.searchKeyword = rawValue.trim().toLowerCase();
+        // DOM → AppState (Space-preserving authoritative state)
+    AppState.searchKeyword = input.value;
     AppState.currentPage = 1;
 
-    // AppState/Raw → Search DOM (Preserves spaces while typing)
+    // AppState → Search DOM (Strict one-way sync)
     if (jobSearch && jobSearch !== input) {
-        jobSearch.value = rawValue;
+        jobSearch.value = AppState.searchKeyword;
     }
     if (headerSearch && headerSearch !== input) {
-        headerSearch.value = rawValue;
+        headerSearch.value = AppState.searchKeyword;
     }
+
 
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
@@ -1627,12 +1626,13 @@ function applySearchFilters() {
     // ----------------------------------
     // 4. Filter Jobs
     // ----------------------------------
-    AppState.filteredJobs =
+        AppState.filteredJobs =
     filterJobs(
         allJobs,
-        AppState.searchKeyword,
+        AppState.searchKeyword.trim().toLowerCase(),
         filters
     );
+
 
     
 
