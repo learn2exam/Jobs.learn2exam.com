@@ -21,13 +21,32 @@
   <!-- Favicon -->
   <link rel="icon" href="assets/images/favicon.png">
 
-  <!-- Google Font -->
+<!-- Preload Primary Job Data -->
+  <link rel="preload" href="assets/data/jobs.json" as="fetch" crossorigin="anonymous">
+
+  <!-- Anti-FOUC Theme Initialization (Runs before first paint) -->
+  <script>
+      (function () {
+          try {
+              var saved = localStorage.getItem("theme");
+              var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+              if (saved === "dark" || (!saved && prefersDark)) {
+                  document.documentElement.classList.add("dark");
+              }
+          } catch (e) {}
+      })();
+  </script>
+
+  <!-- Google Font (Non-Render-Blocking) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"/>
+  <!-- Font Awesome (Non-Render-Blocking) -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"></noscript>
     
   <!-- Tailwind CDN -->
   <script src="https://cdn.tailwindcss.com"></script>  <script>
@@ -172,42 +191,14 @@
           box-shadow:0 18px 40px rgba(0,0,0,.15);
       }
 
-      .job-card *{
-          transition:.25s;
-      }
-
       .job-card span{
-          transition:.25s;
+          transition:transform .25s ease;
       }
 
       .job-card:hover span{
           transform:translateY(-2px);
       }
 
-      .bookmarkBtn.active{
-          background:#fef3c7;
-          border-color:#f59e0b;
-          color:#d97706;
-      }
-
-      .bookmarkBtn.active i{
-          font-weight:900;
-      }
-
-      .ripple{
-          position:absolute;
-          border-radius:999px;
-          transform:scale(0);
-          animation:ripple .6s linear;
-          background:rgba(255,255,255,.45);
-      }
-
-      @keyframes ripple{
-          to{
-              transform:scale(15);
-              opacity:0;
-          }
-      }
 
       .job-card button:focus,
       .job-card a:focus{
@@ -1048,18 +1039,6 @@
 
 
 /* ---------------------------------------------------------
-   F-3.8.8 — Newsletter Disabled State
-   Future feature remains visually inactive.
-   --------------------------------------------------------- */
-
-#siteFooter #footerNewsletter input:disabled,
-#siteFooter #footerNewsletter button:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-}
-
-
-/* ---------------------------------------------------------
    F-3.8.9 — Small Screen Visual Protection
    --------------------------------------------------------- */
 
@@ -1103,9 +1082,10 @@
   
 <!-- Header --> 
 <header id="mainHeader" class="sticky top-0 z-50 transition-all duration-300">
-  <div class="absolute left-0 top-0 w-full h-1 bg-transparent">
-    <div id="scrollProgress" class="h-full bg-blue-600 w-0 transition-all duration-150"></div>
+    <div class="absolute left-0 top-0 w-full h-1 bg-transparent overflow-hidden">
+    <div id="scrollProgress" class="h-full w-full bg-blue-600 origin-left scale-x-0 will-change-transform"></div>
   </div>
+
 
   <div class="glass border-b border-gray-200 dark:border-slate-700">
       <div class="max-w-7xl mx-auto">
@@ -1138,11 +1118,11 @@
                   <div class="relative flex items-center">
                       <div id="headerSearchWrapper" class="hidden md:flex items-center absolute md:static right-0 top-1/2 -translate-y-1/2 md:translate-y-0 w-[280px] md:w-auto bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-xl md:shadow-none overflow-hidden transition-all duration-300">
                           <input id="headerSearch" type="text" placeholder="Search jobs..." class="w-full md:w-64 h-10 bg-transparent px-4 outline-none text-slate-900 dark:text-white">
-                          <button id="headerSearchClose" type="button" class="md:hidden w-10 h-10 text-slate-500 hover:text-red-500">
+                          <button id="headerSearchClose" type="button" aria-label="Clear and close search" class="md:hidden w-10 h-10 text-slate-500 hover:text-red-500">
                               <i class="fa-solid fa-xmark"></i>
                           </button>
                       </div>
-                      <button id="headerSearchBtn" type="button" class="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-800 transition duration-300 hover:scale-110 active:scale-95">
+                      <button id="headerSearchBtn" type="button" aria-label="Search jobs" class="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-800 transition duration-300 hover:scale-110 active:scale-95">
                           <i class="fa-solid fa-magnifying-glass pointer-events-none"></i>
                       </button>
                   </div>
@@ -1240,7 +1220,9 @@
 </aside>
 
   <!-- Hero Search Section -->
-<section id="heroSearch" class="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-cyan-600 text-white">
+<!-- Hero Search Section -->
+<section class="relative overflow-hidden bg-gradient-to-br from-blue-700 via-blue-600 to-cyan-600 text-white">
+
     <div class="absolute inset-0 opacity-10">
         <div class="absolute top-10 left-10 w-40 h-40 rounded-full bg-white blur-3xl"></div>
         <div class="absolute bottom-0 right-0 w-72 h-72 rounded-full bg-cyan-300 blur-3xl"></div>
@@ -1264,7 +1246,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <!-- Search -->
                 <div class="lg:col-span-2">
-                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Search Jobs</label>
+                    <label for="jobSearch" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Search Jobs</label>
                     <div class="relative">
                         <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"></i>
                         <input id="jobSearch" type="text" placeholder="Search Jobs, Department, Qualification..." class="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white pl-12 pr-4 outline-none focus:ring-2 focus:ring-blue-500">
@@ -1273,7 +1255,7 @@
 
                 <!-- Category -->
                 <div>
-                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Category</label>
+                    <label for="heroCategory" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">Category</label>
                     <select id="heroCategory" class="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-4 outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">All Categories</option>
                         <option value="Latest Jobs">Latest Jobs</option>
@@ -1285,7 +1267,7 @@
 
                 <!-- State -->
                 <div>
-                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">State</label>
+                    <label for="heroState" class="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2">State</label>
                     <select id="heroState" class="w-full h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white px-4 outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">All States</option>
 <option value="All India">All India</option>
@@ -1365,7 +1347,7 @@
 
                     <div class="p-5 space-y-6">
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Category</label>
+                            <label for="filterCategory" class="block text-sm font-semibold mb-2">Category</label>
                             <select id="filterCategory" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">All Categories</option>
                                 <option>Latest Jobs</option>
@@ -1376,7 +1358,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Department</label>
+                            <label for="filterDepartment" class="block text-sm font-semibold mb-2">Department</label>
                             <select id="filterDepartment" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">All Departments</option>
 <option value="SSC">SSC</option>
@@ -1396,7 +1378,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Qualification</label>
+                            <label for="filterQualification" class="block text-sm font-semibold mb-2">Qualification</label>
                             <select id="filterQualification" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">All Qualifications</option>
                                 <option>10th Pass</option>
@@ -1409,7 +1391,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">State</label>
+                            <label for="filterState" class="block text-sm font-semibold mb-2">State</label>
                             <select id="filterState" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">All States</option>
 <option value="All India">All India</option>
@@ -1439,7 +1421,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Job Type</label>
+                            <label for="filterJobType" class="block text-sm font-semibold mb-2">Job Type</label>
                             <select id="filterJobType" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">All Types</option>
                                 <option>Permanent</option>
@@ -1450,7 +1432,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Salary Range</label>
+                            <label for="filterSalary" class="block text-sm font-semibold mb-2">Salary Range</label>
                             <select id="filterSalary" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">Any Salary</option>
                                 <option>₹20,000+</option>
@@ -1462,7 +1444,7 @@
                         </div>
 
                         <div>
-                            <label class="block text-sm font-semibold mb-2">Last Date</label>
+                            <label for="filterLastDate" class="block text-sm font-semibold mb-2">Last Date</label>
                             <select id="filterLastDate" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                                 <option value="">Any Time</option>
                                 <option>Today</option>
@@ -1514,7 +1496,7 @@
     </button>
 
     <!-- सॉर्टिंग ड्रॉपडाउन -->
-    <select id="sortJobs" class="h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto">
+    <select id="sortJobs" aria-label="Sort Jobs" class="h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500 w-full sm:w-auto">
         <option value="latest">Latest First</option>
         <option value="oldest">Oldest First</option>
         <option value="lastdate">Last Date</option>
@@ -1531,8 +1513,9 @@
 
   
   <!-- Job Cards Container -->
-<div id="jobList" class="mt-6 grid grid-cols-1 gap-6">
+<div id="jobList" class="mt-6 grid grid-cols-1 gap-6 min-h-[600px]">
 </div>
+
 
           <!-- Pagination UI Element -->
 
@@ -1625,8 +1608,13 @@
             <img
                 src="assets/images/favicon.png"
                 alt="Learn2Exam Logo"
+                width="40"
+                height="40"
+                loading="lazy"
+                decoding="async"
                 class="footer-logo"
             >
+
 
             <h2
     id="footerBrandingTitle"
@@ -1989,14 +1977,14 @@
         <h2 class="text-lg font-bold flex items-center gap-2">
             <i class="fa-solid fa-filter text-blue-600"></i> Filters
         </h2>
-        <button id="closeFilterDrawer" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800">
+        <button id="closeFilterDrawer" aria-label="Close Filters" class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800">
             <i class="fa-solid fa-xmark"></i>
         </button>
     </div>
 
    <div class="flex-1 min-h-0 overflow-y-auto p-5 space-y-6 pb-8">
         <div>
-            <label class="block text-sm font-semibold mb-2">Category</label>
+            <label for="mobileFilterCategory" class="block text-sm font-semibold mb-2">Category</label>
             <select id="mobileFilterCategory" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">All Categories</option>
                 <option>Latest Jobs</option>
@@ -2007,7 +1995,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">Department</label>
+            <label for="mobileFilterDepartment" class="block text-sm font-semibold mb-2">Department</label>
             <select id="mobileFilterDepartment" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 
                 <option value="">All Departments</option>
@@ -2028,7 +2016,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">Qualification</label>
+            <label for="mobileFilterQualification" class="block text-sm font-semibold mb-2">Qualification</label>
             <select id="mobileFilterQualification" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">All Qualifications</option>
                 <option>10th Pass</option>
@@ -2041,7 +2029,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">State</label>
+            <label for="mobileFilterState" class="block text-sm font-semibold mb-2">State</label>
             <select id="mobileFilterState" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">All States</option>
 <option value="All India">All India</option>
@@ -2071,7 +2059,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">Job Type</label>
+            <label for="mobileFilterJobType" class="block text-sm font-semibold mb-2">Job Type</label>
             <select id="mobileFilterJobType" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">All Types</option>
                 <option>Permanent</option>
@@ -2082,7 +2070,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">Salary Range</label>
+            <label for="mobileFilterSalary" class="block text-sm font-semibold mb-2">Salary Range</label>
             <select id="mobileFilterSalary" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">Any Salary</option>
                 <option>₹20,000+</option>
@@ -2094,7 +2082,7 @@
         </div>
 
         <div>
-            <label class="block text-sm font-semibold mb-2">Last Date</label>
+            <label for="mobileFilterLastDate" class="block text-sm font-semibold mb-2">Last Date</label>
             <select id="mobileFilterLastDate" class="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-4">
                 <option value="">Any Time</option>
                 <option>Today</option>
@@ -2181,7 +2169,14 @@
 
 </div> 
   
-<script src="app.js"></script>
+<script src="assets/js/storage-manager.js" defer></script>
+<script src="assets/js/job-engine.js" defer></script>
+<script src="assets/js/app-state.js" defer></script>
+<script src="assets/js/site-ui.js" defer></script>
+<script src="assets/js/bookmarks.js" defer></script>
+<script src="assets/js/share.js" defer></script>
+<script src="app.js" defer></script>
+
 
     
   
