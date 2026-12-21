@@ -1,0 +1,567 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* =========================================================
+   BASE & CORE UI STYLES (FROM index.html <style> #1)
+   ========================================================= */
+body {
+    font-family: Poppins, sans-serif;
+}
+
+.glass {
+    backdrop-filter: blur(12px);
+    background: rgba(255, 255, 255, .75);
+}
+
+.dark .glass {
+    background: rgba(15, 23, 42, .80);
+}
+
+#mobileMenu {
+    transition: transform .3s ease-in-out;
+    will-change: transform;
+}
+
+#menuOverlay {
+    transition: opacity .3s ease;
+}
+
+.menu-open {
+    overflow: hidden;
+}
+
+#mobileMenu nav a {
+    transition: all .25s ease;
+}
+
+#mobileMenu nav a:hover {
+    transform: translateX(6px);
+}
+
+#mobileMenu button:active {
+    transform: scale(.97);
+}
+
+#mobileMenu::-webkit-scrollbar {
+    width: 6px;
+}
+
+#mobileMenu::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-radius: 999px;
+}
+
+.dark #mobileMenu::-webkit-scrollbar-thumb {
+    background: #475569;
+}
+
+@keyframes fadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.fade-up {
+    animation: fadeUp .6s ease forwards;
+}
+
+@media (max-width: 640px) {
+    .job-card {
+        padding: 1rem;
+    }
+    .job-card h3 {
+        font-size: 1.05rem;
+        line-height: 1.5rem;
+    }
+    .job-card .job-actions {
+        flex-direction: column;
+    }
+    .job-card .job-actions a,
+    .job-card .job-actions button {
+        width: 100%;
+    }
+}
+
+@media (min-width: 641px) and (max-width: 1023px) {
+    .job-card .job-actions {
+        flex-wrap: wrap;
+    }
+}
+
+.job-card {
+    position: relative;
+    overflow: hidden;
+    transition: all .3s ease;
+}
+
+.job-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        135deg,
+        rgba(37, 99, 235, .08),
+        transparent 40%
+    );
+    opacity: 0;
+    transition: .35s;
+    pointer-events: none;
+}
+
+.job-card:hover::before {
+    opacity: 1;
+}
+
+.job-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .15);
+}
+
+.job-card span {
+    transition: transform .25s ease;
+}
+
+.job-card:hover span {
+    transform: translateY(-2px);
+}
+
+.job-card button:focus,
+.job-card a:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .35);
+}
+
+
+/* =========================================================
+   F-3.1 — FOOTER BASE
+   ========================================================= */
+#siteFooter {
+    display: block;
+    font-family: Poppins, sans-serif;
+    width: 100%;
+    background-color: #ffffff;
+    box-sizing: border-box;
+    position: static;
+    overflow-x: hidden;
+}
+
+#siteFooter,
+#siteFooter *,
+#siteFooter *::before,
+#siteFooter *::after {
+    box-sizing: border-box;
+}
+
+.dark #siteFooter {
+    background-color: #0f172a;
+}
+
+/* =========================================================
+   F-3.2 — FOOTER CONTAINER ALIGNMENT
+   ========================================================= */
+#siteFooter > .footer-container {
+    width: 100%;
+    max-width: 80rem;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    box-sizing: border-box;
+}
+
+/* =========================================================
+   F-3.3 — FOOTER SECTIONS LAYOUT
+   ========================================================= */
+#siteFooter > .footer-container {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+}
+
+#footerBranding,
+#footerGovernmentJobs,
+#footerExamResources,
+#footerImportantLinks,
+#footerLegal,
+#footerNewsletter {
+    width: 100%;
+}
+
+#footerGovernmentJobs ul,
+#footerExamResources ul,
+#footerImportantLinks ul,
+#footerLegal ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#footerNewsletterForm {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+@media (min-width: 1024px) {
+    #siteFooter > .footer-container {
+        grid-template-columns:
+            minmax(0, 1.5fr)
+            repeat(4, minmax(0, 1fr))
+            minmax(0, 1.25fr);
+        align-items: start;
+    }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+    #siteFooter > .footer-container {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    #footerBranding,
+    #footerNewsletter {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 767px) {
+    #siteFooter > .footer-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =========================================================
+   F-3.4 — FOOTER TYPOGRAPHY
+   ========================================================= */
+#siteFooter h2 {
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+#siteFooter .footer-brand-name {
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 700;
+}
+
+#siteFooter .footer-brand-tagline {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    margin: 0;
+}
+
+#siteFooter .footer-brand-description,
+#siteFooter #footerNewsletter p {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+    font-weight: 400;
+    margin: 0;
+}
+
+#siteFooter nav ul {
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+}
+
+#siteFooter #footerNewsletter label {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+}
+
+#siteFooter #footerNewsletter input {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+#siteFooter #footerNewsletter button {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+}
+
+#siteFooter .footer-social-placeholder-text {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+}
+
+#siteFooter #footerBottomBar p {
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 400;
+    margin: 0;
+}
+
+/* =========================================================
+   F-3.5 — FOOTER LINKS & INTERACTIVE STATES
+   ========================================================= */
+#siteFooter nav ul,
+#siteFooter nav li {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+#siteFooter nav a {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    color: inherit;
+    transition: color 0.2s ease, opacity 0.2s ease, transform 0.2s ease;
+}
+
+#siteFooter nav a:hover {
+    text-decoration: none;
+    opacity: 0.85;
+}
+
+#siteFooter nav a:focus-visible,
+#siteFooter > .footer-container a:focus-visible,
+#siteFooter #footerBottomBar a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+}
+
+#siteFooter nav a:active {
+    opacity: 0.7;
+}
+
+#siteFooter #footerBranding > .flex a,
+#siteFooter #footerBottomBar a {
+    text-decoration: none;
+}
+
+#siteFooter #footerBranding > .flex a:hover {
+    text-decoration: none;
+    opacity: 0.9;
+}
+
+#siteFooter #footerBottomBar a:hover {
+    text-decoration: none;
+    opacity: 0.85;
+}
+
+#siteFooter #footerNewsletter input:disabled,
+#siteFooter #footerNewsletter button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+#siteFooter #footerNewsletter button:disabled:hover {
+    opacity: 0.6;
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #siteFooter nav a,
+    #siteFooter #footerBranding > .flex a,
+    #siteFooter #footerBottomBar a {
+        transition: none;
+    }
+}
+
+/* =========================================================
+   F-3.6 — FOOTER BRANDING
+   ========================================================= */
+#footerBranding > .flex {
+    display: flex;
+    align-items: center;
+}
+
+#footerBranding .footer-logo {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+#footerBranding .footer-brand-name {
+    display: inline-block;
+    margin-left: 0.625rem;
+    white-space: nowrap;
+}
+
+#footerBranding .footer-brand-tagline {
+    margin-top: 0.5rem;
+}
+
+#footerBranding .footer-brand-description {
+    max-width: 32rem;
+    margin-top: 0.625rem;
+    overflow-wrap: break-word;
+}
+
+#footerBranding .footer-social-placeholder {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    margin-top: 1rem;
+    min-height: 2rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px dashed currentColor;
+    border-radius: 0.375rem;
+    opacity: 0.75;
+}
+
+#footerBranding .footer-social-placeholder-text {
+    display: inline-block;
+    white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+    #footerBranding .footer-brand-description {
+        max-width: none;
+    }
+    #footerBranding .footer-social-placeholder {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 360px) {
+    #footerBranding .footer-logo {
+        width: 2.25rem;
+        height: 2.25rem;
+    }
+    #footerBranding .footer-brand-name {
+        margin-left: 0.5rem;
+        white-space: normal;
+    }
+}
+
+/* =========================================================
+   F-3.7 — FOOTER BOTTOM BAR
+   ========================================================= */
+#footerBottomBar {
+    width: 100%;
+    margin-top: 2rem;
+    padding: 1rem 0;
+}
+
+#footerBottomBar > .max-w-7xl {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+#footerCopyright {
+    margin: 0;
+    overflow-wrap: break-word;
+}
+
+#footerWebsiteIdentity {
+    margin: 0;
+    text-align: right;
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 767px) {
+    #footerBottomBar > .max-w-7xl {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.5rem;
+    }
+    #footerWebsiteIdentity {
+        text-align: left;
+    }
+}
+
+@media (max-width: 360px) {
+    #footerBottomBar {
+        padding-left: 0;
+        padding-right: 0;
+    }
+    #footerBottomBar > .max-w-7xl {
+        gap: 0.375rem;
+    }
+}
+
+/* =========================================================
+   F-3.8 — FOOTER THEME INTEGRATION & VISUAL REFINEMENT
+   ========================================================= */
+#siteFooter {
+    color: #334155;
+    background-color: #f8fafc;
+}
+
+.dark #siteFooter {
+    color: #cbd5e1;
+    background-color: #0f172a;
+}
+
+#siteFooter h2 {
+    color: #0f172a;
+}
+
+.dark #siteFooter h2 {
+    color: #f8fafc;
+}
+
+#siteFooter .footer-brand-tagline,
+#siteFooter .footer-brand-description,
+#siteFooter #footerNewsletter p {
+    color: #64748b;
+}
+
+.dark #siteFooter .footer-brand-tagline,
+.dark #siteFooter .footer-brand-description,
+.dark #siteFooter #footerNewsletter p {
+    color: #94a3b8;
+}
+
+#siteFooter .footer-social-placeholder {
+    border-color: #94a3b8;
+}
+
+.dark #siteFooter .footer-social-placeholder {
+    border-color: #64748b;
+}
+
+#siteFooter #footerBottomBar {
+    border-top: 1px solid #e2e8f0;
+}
+
+.dark #siteFooter #footerBottomBar {
+    border-top-color: #334155;
+}
+
+#siteFooter #footerCopyright,
+#siteFooter #footerWebsiteIdentity {
+    color: #64748b;
+}
+
+.dark #siteFooter #footerCopyright,
+.dark #siteFooter #footerWebsiteIdentity {
+    color: #94a3b8;
+}
+
+@media (max-width: 767px) {
+    #siteFooter {
+        overflow-x: hidden;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #siteFooter *,
+    #siteFooter *::before,
+    #siteFooter *::after {
+        scroll-behavior: auto;
+        transition: none;
+        animation: none;
+    }
+}
