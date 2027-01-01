@@ -73,7 +73,15 @@ const filterOverlay     = getElement("filterOverlay");
 const prevPageBtn   = getElement("prevPage");
 const nextPageBtn   = getElement("nextPage");
 const emptyResetBtn = getElement("emptyResetBtn");
+const emptySearchAgainBtn = getElement("emptySearchAgainBtn");
+
 const sortJobs      = getElement("sortJobs");
+
+const loadingState      = getElement("loadingState");
+const errorState        = getElement("errorState");
+const errorStateTitle   = getElement("errorStateTitle");
+const errorStateMessage = getElement("errorStateMessage");
+const errorRetryBtn     = getElement("errorRetryBtn");
 
 // --------------------------------------
 // Share Menu
@@ -107,11 +115,213 @@ let allJobs = [];
 let debounceTimer;
 const CARDS_PER_PAGE = 10;
 
+
+
+// ======================================
+// 2A. PAGE CONFIGURATION (FIND-07 Foundation)
+// ======================================
+const PAGE_CONFIGS = Object.freeze({
+    home: Object.freeze({
+        defaultCategory: "",
+        emptyTitle: "No Jobs Available"
+    }),
+    "latest-job": Object.freeze({
+        defaultCategory: "Latest Jobs",
+        emptyTitle: "No Latest Jobs Available"
+    }),
+    "admit-card": Object.freeze({
+        defaultCategory: "Admit Card",
+        emptyTitle: "No Admit Cards Available"
+    }),
+    results: Object.freeze({
+        defaultCategory: "Results",
+        emptyTitle: "No Results Available"
+    }),
+    "answer-key": Object.freeze({
+        defaultCategory: "Answer Key",
+        emptyTitle: "No Answer Keys Available"
+    }),
+    syllabus: Object.freeze({
+        defaultCategory: "Syllabus",
+        emptyTitle: "No Syllabus Available"
+    }),
+    "exam-calendar": Object.freeze({
+        defaultCategory: "Exam Calendar",
+        emptyTitle: "No Exam Calendar Updates"
+    }),
+    bookmarks: Object.freeze({
+    defaultCategory:"",
+    emptyTitle:"No Bookmark Yet"}),
+        scholarships: Object.freeze({
+        defaultCategory: "Scholarships",
+        emptyTitle: "No Scholarships Available"
+    }),
+    "all-jobs": Object.freeze({
+        defaultCategory: "Latest Jobs",
+        scope: "all",
+        emptyTitle: "No Government Jobs Available"
+    }),
+    "central-jobs": Object.freeze({
+        defaultCategory: "Latest Jobs",
+        scope: "central",
+        emptyTitle: "No Central Government Jobs Available"
+    }),
+    "state-jobs": Object.freeze({
+        defaultCategory: "Latest Jobs",
+        scope: "state",
+        emptyTitle: "No State Government Jobs Available"
+    })
+
+
+
+
+});
+
+const CURRENT_PAGE = String(document.body?.dataset?.page || "home").trim().toLowerCase();
+const ACTIVE_PAGE_CONFIG = PAGE_CONFIGS[CURRENT_PAGE] || PAGE_CONFIGS.home;
+
+// ======================================
+// 2B. MERGED APPLICATION STATE (FIND-08)
+// ======================================
+const AppState = {
+    currentPage: 1,
+    filteredJobs: [],
+    searchKeyword: "",
+    sortBy: "latest",
+    filters: {
+        heroCategory: "",
+        heroState: "",
+        category: "",
+        department: "",
+        qualification: "",
+        state: "",
+        jobType: "",
+        salary: "",
+        lastDate: ""
+    }
+};
+
+const APP_STATE_STORAGE_KEY = `learn2exam_state_${CURRENT_PAGE}`;
+const APP_STATE_SCHEMA_VERSION = 1;
+
+function serializeAppState() {
+    return {
+        schemaVersion: APP_STATE_SCHEMA_VERSION,
+        currentPage: AppState.currentPage,
+        searchKeyword: AppState.searchKeyword,
+        sortBy: AppState.sortBy,
+        filters: { ...AppState.filters }
+    };
+}
+
+let appStateSaveTimer = null;
+let appStatePersistencePending = false;
+let isRestoringAppState = false;
+
+function saveAppState() {
+    if (isRestoringAppState) return;
+    appStatePersistencePending = true;
+    clearTimeout(appStateSaveTimer);
+
+    appStateSaveTimer = setTimeout(() => {
+        try {
+            const isSaved = StorageManager.save(
+                APP_STATE_STORAGE_KEY,
+                serializeAppState()
+            );
+            if (isSaved === true) {
+                appStatePersistencePending = false;
+            }
+        } catch (err) {
+            console.warn("[Learn2Exam] AppState Save Failed", err);
+        }
+        appStateSaveTimer = null;
+    }, 1000);
+}
+
+function flushAppState() {
+    clearTimeout(appStateSaveTimer);
+    appStateSaveTimer = null;
+    if (!appStatePersistencePending || isRestoringAppState) return;
+
+    try {
+        const isSaved = StorageManager.save(
+            APP_STATE_STORAGE_KEY,
+            serializeAppState()
+        );
+        if (isSaved === true) {
+            appStatePersistencePending = false;
+        }
+    } catch (err) {
+        console.warn("[Learn2Exam] AppState Flush Failed", err);
+    }
+}
+
+function restoreAppState() {
+    isRestoringAppState = true;
+    let savedState = null;
+
+    try {
+        savedState = StorageManager.load(APP_STATE_STORAGE_KEY);
+    } catch (err) {
+        console.warn("[Learn2Exam] AppState Restore Failed", err);
+        isRestoringAppState = false;
+        return;
+    }
+
+    if (
+        !savedState ||
+        typeof savedState !== "object" ||
+        Array.isArray(savedState) ||
+        savedState.schemaVersion !== APP_STATE_SCHEMA_VERSION
+    ) {
+        if (savedState && savedState.schemaVersion !== APP_STATE_SCHEMA_VERSION) {
+            StorageManager.remove(APP_STATE_STORAGE_KEY);
+        }
+        isRestoringAppState = false;
+        return;
+    }
+
+    if (Number.isInteger(savedState.currentPage) && savedState.currentPage >= 1) {
+        AppState.currentPage = savedState.currentPage;
+    }
+    if (typeof savedState.searchKeyword === "string") {
+        AppState.searchKeyword = savedState.searchKeyword;
+    }
+    AppState.sortBy = normalizeSortValue(savedState.sortBy);
+
+    if (
+        savedState.filters &&
+        typeof savedState.filters === "object" &&
+        !Array.isArray(savedState.filters)
+    ) {
+        Object.keys(ALLOWED_FILTER_VALUES).forEach(key => {
+            const val = savedState.filters[key];
+            if (typeof val === "string" && ALLOWED_FILTER_VALUES[key].includes(val)) {
+                AppState.filters[key] = val;
+            }
+        });
+    }
+
+    AppState.filteredJobs = [];
+    appStatePersistencePending = false;
+    clearTimeout(appStateSaveTimer);
+    appStateSaveTimer = null;
+    isRestoringAppState = false;
+}
+
 // ======================================
 // App Initialization
 // ======================================
 function initializeApp() {
     restoreAppState();
+    const urlQuery = (new URLSearchParams(window.location.search).get("q") || "").trim();
+if (urlQuery) {
+    AppState.searchKeyword = urlQuery;
+    AppState.currentPage = 1;
+    saveAppState();
+}
+
     syncStateToInputs();
 
     loadBookmarks();
@@ -121,51 +331,6 @@ function initializeApp() {
     applySearchFilters();
 }
 
-
-
-
-
-
-// ======================================
-// FIX-01 — INITIALIZATION / FETCH SAFETY
-// ======================================
-
-fetch("assets/data/jobs.json")
-    
-.then(response => {
-
-        if (!response.ok) {
-            throw new Error(
-                `HTTP error! Status: ${response.status}`
-            );
-        }
-
-        return response.json();
-    })
-        .then(data => {
-        // F-06 — Root Data Shape Validation
-        if (!Array.isArray(data)) {
-            throw new Error("Invalid jobs data format");
-        }
-
-        // F-07 — Individual Job-Field Validation
-        const validJobs = validateAndNormalizeJobs(data);
-
-                if (validJobs.length === 0) {
-            throw new Error("No valid job records available in jobs.json");
-        }
-
-
-        allJobs = validJobs;
-        initializeApp();
-    })
-       .catch(error => {
-        console.error("[Learn2Exam] Job Data Fetch Failed:", error);
-        showUserFacingErrorUI({
-            title: "Unable to Load Jobs",
-            message: "We couldn't load the latest job data. Please refresh the page and try again."
-        });
-    });
 
 
 
@@ -254,6 +419,9 @@ function escapeHTML(value) {
     const safePosts = escapeHTML(job.posts);
     const safeState = escapeHTML(job.state);
     const safeLastDate = escapeHTML(job.lastdate);
+    const sanitizedApplyUrl = sanitizeUrl(job.applyUrl);
+    const hasValidApplyUrl = sanitizedApplyUrl !== "";
+    const safeApplyUrl = hasValidApplyUrl ? escapeHTML(sanitizedApplyUrl) : "#";
 
     card.dataset.id = String(job.id ?? "");
 
@@ -350,13 +518,15 @@ function escapeHTML(value) {
 
             </a>
 
-            <a href="#"
-               class="w-full sm:flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center justify-center transition">
+                        <a href="${safeApplyUrl}"
+               ${hasValidApplyUrl ? 'target="_blank" rel="noopener noreferrer"' : 'aria-disabled="true"'}
+               class="w-full sm:flex-1 h-11 rounded-xl ${hasValidApplyUrl ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-slate-400 pointer-events-none'} text-white font-semibold flex items-center justify-center transition">
 
                 <i class="fa-solid fa-paper-plane mr-2"></i>
-                Apply Now
+                ${hasValidApplyUrl ? 'Apply Now' : 'Link Soon'}
 
             </a>
+
 
             <button
                 data-job-id="${safeId}"
@@ -861,7 +1031,7 @@ function applySearchFilters() {
             AppState.filters.heroState,
 
         catVal:
-            AppState.filters.category,
+            ACTIVE_PAGE_CONFIG.defaultCategory || AppState.filters.category,
 
         deptVal:
             AppState.filters.department,
@@ -886,12 +1056,29 @@ function applySearchFilters() {
     // ----------------------------------
     // 4. Filter Jobs
     // ----------------------------------
-        AppState.filteredJobs =
-    filterJobs(
-        allJobs,
+    let sourceJobs =
+        CURRENT_PAGE === "bookmarks"
+            ? allJobs.filter(job => bookmarkedJobs.includes(String(job.id)))
+            : allJobs;
+
+    // Central / State Government Jobs scope filter
+    if (ACTIVE_PAGE_CONFIG.scope === "central") {
+        sourceJobs = sourceJobs.filter(
+            job => String(job.state || "").trim().toLowerCase() === "all india"
+        );
+    } else if (ACTIVE_PAGE_CONFIG.scope === "state") {
+        sourceJobs = sourceJobs.filter(job => {
+            const st = String(job.state || "").trim().toLowerCase();
+            return st !== "" && st !== "all india";
+        });
+    }
+
+    AppState.filteredJobs = filterJobs(
+        sourceJobs,
         AppState.searchKeyword.trim().toLowerCase(),
         filters
     );
+
 
 
     
@@ -1291,10 +1478,11 @@ function handleGlobalResize() {
 // Lifecycle Cleanup & Safe Binding
 // --------------------------------------
 function destroyAppEvents() {
-    if (scrollRafId !== null) {
-        window.cancelAnimationFrame(scrollRafId);
-        scrollRafId = null;
-    }
+    if (typeof scrollRafId !== "undefined" && scrollRafId !== null) {
+    window.cancelAnimationFrame(scrollRafId);
+    scrollRafId = null;
+}
+
     if (appEventController) {
         appEventController.abort();
         appEventController = null;
@@ -1315,23 +1503,10 @@ function setupAppEvents() {
     document.addEventListener("keydown", handleGlobalKeydown, { signal });
     document.addEventListener("click", handleGlobalClick, { signal });
     window.addEventListener("resize", handleGlobalResize, { passive: true, signal });
-    window.addEventListener("scroll", handleGlobalScroll, { passive: true, signal });
+    
 
-    // 2. Theme Toggle
-    if (themeBtn) {
-        themeBtn.addEventListener("click", () => {
-            if (html.classList.contains("dark")) {
-                applyTheme("light");
-            } else {
-                applyTheme("dark");
-            }
-        }, { signal });
-    }
-
+  
     // 3. Mobile Menu & Filter Drawer Controls
-    if (menuBtn) menuBtn.addEventListener("click", openMenu, { signal });
-    if (closeMenu) closeMenu.addEventListener("click", closeMobileMenu, { signal });
-    if (menuOverlay) menuOverlay.addEventListener("click", closeMobileMenu, { signal });
 
     if (openFilterDrawer) openFilterDrawer.addEventListener("click", showFilterDrawer, { signal });
     if (closeFilterDrawer) closeFilterDrawer.addEventListener("click", hideFilterDrawer, { signal });
@@ -1423,6 +1598,17 @@ function setupAppEvents() {
     if (emptyResetBtn) {
         emptyResetBtn.addEventListener("click", () => resetAllFilters("all"), { signal });
     }
+    if (emptySearchAgainBtn) {
+    emptySearchAgainBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }, { signal });
+}
+
+if (errorRetryBtn) {
+    errorRetryBtn.addEventListener("click", () => {
+        window.location.reload();
+    }, { signal });
+}
 
     // 6. Sort & Pagination
     if (sortJobs) {
@@ -1437,63 +1623,7 @@ function setupAppEvents() {
     if (prevPageBtn) prevPageBtn.addEventListener("click", goToPreviousPage, { signal });
     if (nextPageBtn) nextPageBtn.addEventListener("click", goToNextPage, { signal });
 
-    // 7. Share Menu Controls
-    if (shareWhatsapp) {
-        shareWhatsapp.addEventListener("click", () => {
-            if (!currentShareData) return;
-            window.open("https://wa.me/?text=" + encodeURIComponent(currentShareData.shareText), "_blank", "noopener,noreferrer");
-        }, { signal });
-    }
 
-    if (shareTelegram) {
-        shareTelegram.addEventListener("click", () => {
-            if (!currentShareData) return;
-            const telegramUrl =
-                "https://t.me/share/url?url=" +
-                encodeURIComponent(currentShareData.jobUrl) +
-                "&text=" +
-                encodeURIComponent(currentShareData.shareText);
-            window.open(telegramUrl, "_blank", "noopener,noreferrer");
-        }, { signal });
-    }
-
-    if (shareTwitter) {
-        shareTwitter.addEventListener("click", () => {
-            if (!currentShareData) return;
-            const twitterUrl =
-                "https://x.com/intent/post?text=" +
-                encodeURIComponent(currentShareData.shareText) +
-                "&url=" +
-                encodeURIComponent(currentShareData.jobUrl);
-            window.open(twitterUrl, "_blank", "noopener,noreferrer");
-        }, { signal });
-    }
-
-    if (shareCopy) {
-        shareCopy.addEventListener("click", async () => {
-            if (!currentShareData) return;
-            const jobUrl = currentShareData.jobUrl;
-            if (navigator.clipboard) {
-                try {
-                    await navigator.clipboard.writeText(jobUrl);
-                    alert("✅ Link Copied!");
-                } catch (error) {
-                    console.warn("[Learn2Exam] Copy Failed:", error);
-                    prompt("Copy this Link:", jobUrl);
-                }
-            } else {
-                prompt("Copy this Link:", jobUrl);
-            }
-        }, { signal });
-    }
-
-    if (shareMenuClose) {
-        shareMenuClose.addEventListener("click", () => shareMenu?.classList.add("hidden"), { signal });
-    }
-
-    if (shareMenuOverlay) {
-        shareMenuOverlay.addEventListener("click", () => shareMenu?.classList.add("hidden"), { signal });
-    }
     
     
     // 1B. Persistence Lifecycle Flush Listeners (F-30 Owned)
@@ -1503,18 +1633,6 @@ function setupAppEvents() {
     window.addEventListener("pagehide", flushAppState, { signal });
     window.addEventListener("beforeunload", flushAppState, { signal });
 
-    // 1C. System Theme Change Listener (F-27 + F-30 Owned)
-    if (typeof window.matchMedia === "function") {
-        const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-        const handleSystemThemeChange = (e) => {
-            if (getStoredTheme() === null) {
-                applyTheme(e.matches ? "dark" : "light", { persist: false });
-            }
-        };
-        if (typeof systemDarkQuery.addEventListener === "function") {
-            systemDarkQuery.addEventListener("change", handleSystemThemeChange, { signal });
-        }
-    }
 
   
   
@@ -1599,9 +1717,56 @@ function handleGlobalUnhandledRejection(event) {
 
 
 
+// ======================================
+// 24. UNIFIED COMMON INITIALIZATION (FIND-06)
+// ======================================
+let appInitialized = false;
+
+function loadJobsData() {
+    if (loadingState) loadingState.classList.remove("hidden");
+if (errorState) errorState.classList.add("hidden");
+
+    fetch("assets/data/jobs.json")
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! Status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (!Array.isArray(data)) {
+                throw new Error("Invalid jobs data format");
+            }
+
+            const validJobs = validateAndNormalizeJobs(data);
+            if (validJobs.length === 0) {
+                throw new Error("No valid job records available in jobs.json");
+            }
+
+            allJobs = validJobs;
+            if (loadingState) loadingState.classList.add("hidden");
+
+            initializeApp();
+        })
+        .catch(error => {
+            console.error("[Learn2Exam] Job Data Fetch Failed:", error);
+            if (loadingState) loadingState.classList.add("hidden");
+if (errorState) {
+    if (errorStateTitle) errorStateTitle.textContent = "Unable to Load Jobs";
+    if (errorStateMessage) errorStateMessage.textContent = "We couldn't load the latest job data. Please refresh the page and try again.";
+    errorState.classList.remove("hidden");
+}
+
+        });
+}
+
 function bootstrapStaticUIAndEvents() {
+    if (appInitialized) return;
+    appInitialized = true;
+
     syncInitialHeaderSearchUI();
     setupAppEvents();
+    loadJobsData();
 }
 
 if (document.readyState === "loading") {
@@ -1609,6 +1774,7 @@ if (document.readyState === "loading") {
 } else {
     bootstrapStaticUIAndEvents();
 }
+
 
 
 
