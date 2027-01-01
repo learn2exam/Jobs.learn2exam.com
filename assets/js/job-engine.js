@@ -6,7 +6,7 @@
 // F-10 — ALLOWED FILTER VALUES CONTRACT
 // ======================================
 const ALLOWED_FILTER_VALUES = Object.freeze({
-    heroCategory: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
+    heroCategory: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Answer Key", "Syllabus", "Exam Calendar", "Scholarships"]),
     heroState: Object.freeze([
         "", "All India", "Andhra Pradesh", "Assam", "Bihar", "Chandigarh",
         "Chhattisgarh", "Delhi", "Gujarat", "Haryana", "Himachal Pradesh",
@@ -14,7 +14,7 @@ const ALLOWED_FILTER_VALUES = Object.freeze({
         "Punjab", "Rajasthan", "Tamil Nadu", "Telangana", "Uttar Pradesh",
         "Uttarakhand", "West Bengal"
     ]),
-    category: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Syllabus"]),
+    category: Object.freeze(["", "Latest Jobs", "Admit Card", "Results", "Answer Key", "Syllabus", "Exam Calendar", "Scholarships"]),
     department: Object.freeze([
         "", "SSC", "UPSC", "Railway", "Banking", "Defence", "Police",
         "Teaching", "Insurance", "Power", "Oil & Gas", "Healthcare", "State PSC"
@@ -59,10 +59,29 @@ function normalizeSortValue(value) {
 }
 
 // ======================================
+// URL SANITIZATION HELPER (HTTP/HTTPS ONLY)
+// ======================================
+function sanitizeUrl(url) {
+    if (typeof url !== "string") return "";
+    const trimmed = url.trim();
+    if (!trimmed) return "";
+
+    try {
+        const parsed = new URL(trimmed, window.location.origin);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            return parsed.href;
+        }
+    } catch (e) {
+        // Invalid URL format
+    }
+    return "";
+}
+
+// ======================================
 // F-07 — INDIVIDUAL JOB FIELD VALIDATION
 // ======================================
 function validateAndNormalizeJobs(rawList) {
-    const validCategories = ["Latest Jobs", "Admit Card", "Results", "Syllabus"];
+    const validCategories = ["Latest Jobs", "Admit Card", "Results", "Answer Key", "Syllabus", "Exam Calendar", "Scholarships"];
 
     return rawList
         .filter(item => item && typeof item === "object" && !Array.isArray(item))
@@ -102,7 +121,7 @@ const isValidLastDate = isToday || parsedDateObj !== null;
             const cleanDept = String(item.department || "General").trim() || "General";
             const cleanQual = String(item.qualification || "Not Specified").trim() || "Not Specified";
 
-            return {
+                        return {
                 ...item,
                 id: String(item.id).trim(),
                 title: cleanTitle,
@@ -115,12 +134,15 @@ const isValidLastDate = isToday || parsedDateObj !== null;
                 posts: safePosts,
                 salary: safeSalary,
                 lastdate: isValidLastDate ? rawLastDate : "",
-_searchIndex: `${cleanTitle} ${cleanDept} ${cleanQual}`.toLowerCase(),
-_salaryNum: safeSalary,
-_lastDateMs: parsedDateObj ? parsedDateObj.getTime() : null,
-_isToday: isToday
-
+                applyUrl: sanitizeUrl(item.applyUrl),
+                notificationUrl: sanitizeUrl(item.notificationUrl),
+                officialWebsite: sanitizeUrl(item.officialWebsite),
+                _searchIndex: `${cleanTitle} ${cleanDept} ${cleanQual}`.toLowerCase(),
+                _salaryNum: safeSalary,
+                _lastDateMs: parsedDateObj ? parsedDateObj.getTime() : null,
+                _isToday: isToday
             };
+
         });
 }
 
@@ -439,7 +461,8 @@ function getPaginatedItems(items, page, perPage) {
     if (!Array.isArray(items) || items.length === 0) return [];
 
     const safePerPage =
-        Number.isInteger(perPage) && perPage >= 1 ? perPage : CARDS_PER_PAGE;
+    Number.isInteger(perPage) && perPage >= 1 ? perPage : 10;
+
 
     const totalPages = Math.max(1, Math.ceil(items.length / safePerPage));
 
