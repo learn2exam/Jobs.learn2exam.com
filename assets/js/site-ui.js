@@ -216,3 +216,159 @@ function showUserFacingErrorUI({
         emptyState.appendChild(wrapper);
     }
 }
+
+// ======================================
+// SHARED SITE UI EVENT BINDINGS
+// ======================================
+let siteUIEventsInitialized = false;
+
+function initSharedSiteUIEvents() {
+    if (siteUIEventsInitialized) return;
+    siteUIEventsInitialized = true;
+
+    // 1. Scroll Progress Bar
+    if (scrollProgress) {
+        window.addEventListener("scroll", handleGlobalScroll, { passive: true });
+    }
+
+    // 2. Dark Mode Toggle
+    if (themeBtn) {
+        themeBtn.addEventListener("click", () => {
+            if (html.classList.contains("dark")) {
+                applyTheme("light");
+            } else {
+                applyTheme("dark");
+            }
+        });
+    }
+
+    // 3. Mobile Menu Controls
+    if (menuBtn) menuBtn.addEventListener("click", openMenu);
+    if (closeMenu) closeMenu.addEventListener("click", closeMobileMenu);
+    if (menuOverlay) menuOverlay.addEventListener("click", closeMobileMenu);
+
+    // 4. System Theme Change Listener
+    if (typeof window.matchMedia === "function") {
+        const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+        const handleSystemThemeChange = (e) => {
+            if (getStoredTheme() === null) {
+                applyTheme(e.matches ? "dark" : "light", { persist: false });
+            }
+        };
+        if (typeof systemDarkQuery.addEventListener === "function") {
+            systemDarkQuery.addEventListener("change", handleSystemThemeChange);
+        }
+    }
+        // 5. Static Page Header Search (Open/Close + Redirect to latest-job.html)
+    if (!getElement("jobList")) {
+        const headerSearchWrapper = getElement("headerSearchWrapper");
+        const headerSearch        = getElement("headerSearch");
+        const headerSearchBtn     = getElement("headerSearchBtn");
+        const headerSearchClose   = getElement("headerSearchClose");
+
+        const isMobileSearch = () => window.innerWidth < 768;
+
+        const openHeaderSearch = () => {
+            if (!isMobileSearch() || !headerSearchWrapper || !headerSearchBtn || !headerSearchClose || !headerSearch) return;
+            headerSearchWrapper.classList.remove("hidden");
+            headerSearchWrapper.classList.add("block");
+            headerSearchBtn.classList.add("hidden");
+            headerSearchClose.classList.remove("hidden");
+            setTimeout(() => headerSearch.focus(), 150);
+        };
+
+        const hideHeaderSearchUI = () => {
+            if (!isMobileSearch() || !headerSearchWrapper || !headerSearchBtn || !headerSearchClose) return;
+            headerSearchWrapper.classList.add("hidden");
+            headerSearchWrapper.classList.remove("block");
+            headerSearchBtn.classList.remove("hidden");
+            headerSearchClose.classList.add("hidden");
+        };
+
+        const redirectToSearch = () => {
+            const query = headerSearch ? headerSearch.value.trim() : "";
+            if (!query) return;
+            window.location.href = `latest-job.html?q=${encodeURIComponent(query)}`;
+        };
+
+        // Initial viewport sync
+        if (isMobileSearch()) {
+            if (headerSearchWrapper) headerSearchWrapper.classList.add("hidden");
+            if (headerSearchClose) headerSearchClose.classList.add("hidden");
+        } else if (headerSearchWrapper) {
+            headerSearchWrapper.classList.remove("hidden");
+            headerSearchWrapper.classList.add("md:flex");
+        }
+
+        if (headerSearchBtn) {
+            headerSearchBtn.addEventListener("click", (e) => {
+                if (isMobileSearch()) {
+                    e.stopPropagation();
+                    openHeaderSearch();
+                    return;
+                }
+                if (headerSearch) {
+                    if (headerSearch.value.trim()) {
+                        redirectToSearch();
+                    } else {
+                        headerSearch.focus();
+                    }
+                }
+            });
+        }
+
+        if (headerSearchClose) {
+            headerSearchClose.addEventListener("click", (e) => {
+                e.stopPropagation();
+                hideHeaderSearchUI();
+                if (headerSearch) headerSearch.value = "";
+            });
+        }
+
+        if (headerSearch) {
+            headerSearch.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    redirectToSearch();
+                } else if (e.key === "Escape" && isMobileSearch()) {
+                    hideHeaderSearchUI();
+                }
+            });
+        }
+
+        document.addEventListener("click", (e) => {
+            if (isMobileSearch() && headerSearchWrapper && !headerSearchWrapper.classList.contains("hidden")) {
+                const insideSearch = headerSearchWrapper.contains(e.target);
+                const clickBtn = headerSearchBtn && headerSearchBtn.contains(e.target);
+                if (!insideSearch && !clickBtn) {
+                    hideHeaderSearchUI();
+                }
+            }
+        });
+
+        let lastWidth = window.innerWidth;
+        window.addEventListener("resize", () => {
+            const currentWidth = window.innerWidth;
+            if (currentWidth === lastWidth) return;
+            lastWidth = currentWidth;
+            if (currentWidth >= 768) {
+                if (headerSearchWrapper) {
+                    headerSearchWrapper.classList.remove("hidden");
+                    headerSearchWrapper.classList.add("md:flex");
+                }
+                if (headerSearchBtn) headerSearchBtn.classList.remove("hidden");
+                if (headerSearchClose) headerSearchClose.classList.add("hidden");
+            } else {
+                hideHeaderSearchUI();
+            }
+        }, { passive: true });
+    }
+
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initSharedSiteUIEvents, { once: true });
+} else {
+    initSharedSiteUIEvents();
+}
+   
